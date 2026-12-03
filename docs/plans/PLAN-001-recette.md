@@ -1,0 +1,61 @@
+<!-- SPDX-License-Identifier: EUPL-1.2 -->
+# PLAN-001: Acceptance list
+
+> Status: **open** (created 2026-12-03). Every requested item that is not finished, with its state: `[ ]` to do,
+> `[~]` in progress, `[x]` done with its proof on the line, `[!]` blocked with the reason (options given where the
+> owner must decide). A done item keeps its proof until the owner closes it. Reserved number: this file is always
+> PLAN-001; the former initial-scope plan is now [PLAN-004](PLAN-004-initial-scope.md).
+
+## Acceptance
+
+### Review of 2026-12-03 (changes since `fe8ccee`)
+
+- [x] R-01 The setup host checks the extracted MSI before closing the running application. Proof: commit `516b682`,
+  `SetupSession.Run`; host build 0 warning.
+- [x] R-02 Windows device names with superscript digits (`COM¹`, `LPT³`) are refused as file names. Proof: commit
+  `516b682`, `MsiPackageBuilderTests` (33/33 in the targeted run, net11.0).
+- [x] R-03 Work-folder cleanup failures are traced instead of swallowed (setup host and test helper). Proof: commit
+  `516b682`; the repository rule check reports no empty catch.
+- [x] R-04 The repository scan helper of the guard tests follows model version 3 (pipeline work directories skipped).
+  Proof: commit `516b682`, `RepositoryScanTests`.
+- [x] R-05 Every wizard page renders without truncated text in French and English. Proof: 2026-12-03, a sample setup
+  built from `tests/OmniEurope.Installer.Tests/Samples/product.json` with `/render-pages`, 14 pages (7 per language)
+  read one by one. High contrast not covered.
+- [x] R-06 The changelog marks the `OESETUP2` payload format as breaking and lists additions under `Added`.
+  Proof: `CHANGELOG.md` [Unreleased].
+- [x] R-07 PLAN-002 lot 3 (integration scenarios, standard user included) proven. Proof: CI run 44111634720 on
+  `c7d3f56`, `integration.trx: 9 executed, 9 passed, 0 failed`.
+- [~] R-08 A recorded or chosen install folder that resolves to a drive or share root (`C:\.`, `C:\`) is refused, in
+  the wizard too.
+- [~] R-09 The setup builder refuses a `--host` that does not read the current payload format.
+- [~] R-10 Published file and folder names outside Windows-1252 are refused instead of stored as U+007F.
+- [~] R-11 Tests that fail without the host hardenings: Explorer by full path, `SetDefaultDllDirectories`, the
+  widened `1603` failure filter, the remaining Windows-1252 and install-folder cases.
+
+### Decisions for the owner
+
+- [!] R-12 Version after the `OESETUP2` break (1.0.0 is published). Options: (a) next version 2.0.0; (b) keep reading
+  `OESETUP1` in `SetupPayload.Read` and the host, stay on 1.x; (c) 1.1.0 with the break documented (not SemVer).
+  Recommended: (a).
+- [!] R-13 Default language of a first `/quiet` install, changed from a fixed French to the Windows display language.
+  Options: (a) keep the Windows display language; (b) back to French; (c) require `/lang` in quiet mode.
+  Recommended: (a), documented in the README.
+- [!] R-14 The CI installs a second SDK (`dotnet-version: 10.0.x`) to run the .NET 10 tests, which the one-SDK-floor
+  rule flags. Options: (a) record a justified exception for this line; (b) install only the .NET 10 runtime with the
+  official install script; (c) stop running the .NET 10 tests in CI. Recommended: (b).
+
+### Blocked on an environment or another repository
+
+- [!] R-15 ICE validation of a produced MSI (PLAN-004 lot 1): the Windows SDK MSI tools are not installed here.
+  Options: (a) install the Windows SDK MSI tools on this machine; (b) run ICE validation in the CI job if its image
+  carries them.
+- [!] R-16 A complete interactive run of the wizard (PLAN-004 lot 3), the log viewer started without the setup's
+  rights, Enter and Escape, real high contrast and the elevated (UAC) path: needs a person at the desktop or a
+  disposable machine; no automation drives the desktop here.
+- [!] R-17 Group Policy deployment on a test machine (PLAN-002 lot 4, PLAN-004 lot 4): no test machine in a domain.
+- [!] R-18 Standard-user scenario on a client edition of Windows (PLAN-003): only the server CI image ran it.
+- [!] R-19 The first application's upgrade check with its own build, and its definition moved to the installation
+  hive (PLAN-004 lot 4, PLAN-002 lot 4): work in that application's repository.
+- [!] R-20 Automatic update (PLAN-004 lot 5): needs a publication place for the signed manifest and the MSI.
+- [!] R-21 Adoption by the other desktop applications (PLAN-004 lot 6): work in their repositories.
+- [!] R-22 Code signing (PLAN-004 lot 7): deferred until a certificate is wanted.

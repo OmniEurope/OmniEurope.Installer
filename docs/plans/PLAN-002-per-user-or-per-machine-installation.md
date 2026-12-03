@@ -1,8 +1,9 @@
 <!-- SPDX-License-Identifier: EUPL-1.2 -->
 # PLAN-002: Per-user or per-machine installation
 
-> Status: **in progress** (2026-10-08). Lots 1 and 2 done (unit tests, wizard pages rendered); lot 3 scenarios
-> written, not yet run by the CI; the standard-user scenario and the Group Policy test on a test machine remain.
+> Status: **in progress** (2026-12-03). Lots 1 to 3 done: unit tests, wizard pages rendered, the four integration
+> scenarios (standard user included) green in the CI integration job. Lot 4 remains: the first application's
+> definition change, committed in its own repository, and the Group Policy test on a test machine.
 
 ## Objective
 
@@ -17,7 +18,7 @@ machine. Updates, repairs and uninstalls find the installation in whichever cont
 - The setup host requests administrator rights at start (`app.manifest`, `requireAdministrator`).
 - The setup finds the installed product through its UpgradeCode in the per-machine context only (`InstalledProduct`).
 - Shortcut key paths are written under HKLM, and the component that records `setup.settingsKey` must use
-  `LocalMachine` (PLAN-001, 2026-10-08): both become the installation's own hive in lot 1.
+  `LocalMachine` (PLAN-004, 2026-10-08): both become the installation's own hive in lot 1.
 
 ## Decisions
 
@@ -58,27 +59,29 @@ Done 2026-10-08: 84 unit tests, CRAP gate passed; `/render-pages` shows the new 
 prompt itself and a real per-user installation are proven only by lot 3.
 
 ### Lot 3 - Integration scenarios
-- [ ] Per-user install, update to a single entry, uninstall leaving nothing, files under the user's `Programs`
-  (written, awaiting the CI).
-- [ ] Per-machine install through `msiexec /i ... /qn` without the setup, as a Group Policy assignment does (written,
-  awaiting the CI).
-- [ ] A setup run while the product is installed in the other context follows the decision on context changes
-  (written, awaiting the CI).
-- [ ] A per-user install run by a non-administrator account (a local standard user created by the CI job).
-Control: the CI integration job green with every scenario, TRX counted.
+- [x] Per-user install, update to a single entry, uninstall leaving nothing, files under the user's `Programs`
+  (`A_per_user_install_lands_in_the_user_profile_and_its_uninstall_leaves_nothing`).
+- [x] Per-machine install through `msiexec /i ... /qn` without the setup, as a Group Policy assignment does
+  (`The_msi_alone_installs_per_machine_as_a_group_policy_assignment_does`).
+- [x] A setup run while the product is installed in the other context follows the decision on context changes
+  (`An_update_keeps_the_context_of_the_installed_product`).
+- [x] A per-user install run by a non-administrator account (a local standard user created by the CI job)
+  (`A_real_standard_user_installs_updates_and_uninstalls_without_administrator_membership`).
+Control: the CI integration job green with every scenario, TRX counted. Done: CI run 44111634720 on `c7d3f56`
+(2026-11-17), job `integration`, `integration.trx: 9 executed, 9 passed, 0 failed`.
 
 ### Lot 4 - Applications
 - [ ] The first application's definition moves its settings to the installation's hive; its startup `Run` value
   stays under HKCU (the application manages it itself). Changed in its repository, not committed yet.
-- [ ] Group Policy deployment test on a test machine (PLAN-001, lot 4).
+- [ ] Group Policy deployment test on a test machine (PLAN-004, lot 4).
 Control: the application's build produces a setup that installs in both contexts on a test machine.
 
 ## Order and dependencies
 
-Lot 1, then lot 2, then lot 3. Lot 4 after lot 3. PLAN-001 lot 5 (automatic update) depends on this plan: a
+Lot 1, then lot 2, then lot 3. Lot 4 after lot 3. PLAN-004 lot 5 (automatic update) depends on this plan: a
 per-machine installation is updated by a service, a per-user one by a task running as the user.
 
 ## Closing criterion
 
-Every lot has its proof, the CI integration job covers both contexts, and PLAN-001 refers to this plan for the
+Every lot has its proof, the CI integration job covers both contexts, and PLAN-004 refers to this plan for the
 installation context.

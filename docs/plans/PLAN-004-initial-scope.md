@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: EUPL-1.2 -->
-# PLAN-001: Initial scope
+# PLAN-004: Initial scope
 
 > Status: **in progress** (2026-10-08). Lots 1 to 3 done: MSI generator, major upgrade, setup executable (covered
 > by unit tests and by integration tests run in CI). Lot 4: a first application builds its installer with this

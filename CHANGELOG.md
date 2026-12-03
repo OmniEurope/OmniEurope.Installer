@@ -15,13 +15,20 @@ Notable changes to this project are documented here, following the Keep a Change
 
 ### Changed
 
-- Setup payload format `OESETUP2` (trailer with the MSI SHA-256, `SetupPayload.MsiSha256`); a setup host refuses a
-  payload of the former format. The host and its payload are always written together by `oe-installer setup`.
+- **Breaking**: setup payload format `OESETUP2` (trailer with the MSI SHA-256, `SetupPayload.MsiSha256`);
+  `SetupPayload.Read` and the setup host refuse a payload of the former `OESETUP1` format, so a setup executable built
+  by version 1.0.0 cannot be read by this version. The host and its payload are always written together by
+  `oe-installer setup`.
 - The product definition is refused when a text stored in the MSI does not fit the Windows-1252 code page (it was
   stored as U+007F), and when a shortcut name, shortcut folder or install folder is not a valid Windows file name.
 - Wizard: Enter and Escape trigger the primary and Cancel buttons, system colors in high contrast, language
   preselected from the Windows display language; a recorded install folder is used only when it is an absolute path.
 - The setup host ends with `1603` and a message on a malformed registry value, a denied key or a failed Windows call.
+- The setup host checks the extracted MSI before closing the running application, so a damaged package no longer
+  closes it for nothing; Windows device names written with superscript digits (`COM¹`, `LPT³`) are refused as file
+  names.
+
+### Added
 
 - CI installs each variant of the packed `oe-installer` tool (.NET 10 and .NET 11) and builds an MSI and a setup with
   it (`.github/scripts/test-tool.ps1`).
