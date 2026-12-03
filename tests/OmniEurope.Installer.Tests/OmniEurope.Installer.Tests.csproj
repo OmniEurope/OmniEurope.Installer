@@ -39,6 +39,7 @@
     <Compile Include="..\..\src\OmniEurope.Installer.Setup\InstallScope.cs" Link="SetupHost\InstallScope.cs" />
     <Compile Include="..\..\src\OmniEurope.Installer.Setup\PrivateFolder.cs" Link="SetupHost\PrivateFolder.cs" />
     <Compile Include="..\..\src\OmniEurope.Installer.Setup\LockedFile.cs" Link="SetupHost\LockedFile.cs" />
+    <Compile Include="..\..\src\OmniEurope.Installer.Setup\WindowsPrograms.cs" Link="SetupHost\WindowsPrograms.cs" />
   </ItemGroup>
 
   <ItemGroup>

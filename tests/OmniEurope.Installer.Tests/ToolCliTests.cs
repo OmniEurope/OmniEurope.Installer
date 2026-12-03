@@ -117,6 +117,23 @@ public sealed class ToolCliTests : IDisposable
         log.ShouldContain("does not match");
     }
 
+    [Fact]
+    public void The_real_host_returns_1603_with_a_message_for_a_malformed_path_without_installing()
+    {
+        string msi = BuildMsi();
+        string output = _temp.Combine("malformed-path.exe");
+        (int code, string text) = Run("setup", "--definition", Definition, "--msi", msi, "--host", Host,
+            "--icon", Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), "--output", output);
+        code.ShouldBe(0, text);
+
+        // .NET Framework refuses '|' in a path (ArgumentException) after the payload is read, before any MSI operation:
+        // the widened failure filter turns it into a Windows Installer failure code, not a crash.
+        (int exitCode, string log) = ProcessRunner.Run(output, "/quiet", "/render-pages", _temp.Combine("pa|ges"));
+
+        exitCode.ShouldBe(1603, log);
+        log.ShouldContain("Setup failed: ");
+    }
+
     private string BuildMsi()
     {
         string source = _temp.Combine("publish");
