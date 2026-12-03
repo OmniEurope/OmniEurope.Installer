@@ -19,6 +19,13 @@ public sealed class SetupHostLogicTests
         ],
     };
 
+    [Fact]
+    public void Explorer_is_started_by_its_full_path_in_the_Windows_folder()
+    {
+        Path.IsPathRooted(WindowsPrograms.Explorer).ShouldBeTrue(WindowsPrograms.Explorer);
+        WindowsPrograms.Explorer.ShouldBe(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"));
+    }
+
     [Theory]
     [InlineData(null, null, "{A}", "1.0.0", "Install")]
     [InlineData("{A}", "1.0.0", "{A}", "1.0.0", "Repair")]
