@@ -42,6 +42,7 @@ public static partial class MsiPackageBuilder
         ProductDefinitionValidator.Validate(definition, nameof(definition));
         ValidateVersion(request.Version);
         IReadOnlyList<SourceFile> files = SourceTree.Collect(request.SourceDirectory, definition.Exclude);
+        ProductDefinitionValidator.ValidatePublishedNames(files.Select(file => file.RelativePath), request.SourceDirectory);
         SourceFile mainExecutable = files.FirstOrDefault(file => string.Equals(file.RelativePath, definition.MainExecutable.Replace('/', '\\'), StringComparison.OrdinalIgnoreCase))
             ?? throw new FileNotFoundException($"Main executable '{definition.MainExecutable}' is not in {request.SourceDirectory}.");
 

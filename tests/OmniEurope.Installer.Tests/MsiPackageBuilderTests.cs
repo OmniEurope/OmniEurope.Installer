@@ -199,6 +199,13 @@ public sealed class MsiPackageBuilderTests : IDisposable
             Definition() with { DowngradeErrorMessage = text },
             Definition() with { Properties = new Dictionary<string, string> { ["P"] = text } },
             Definition() with { Shortcuts = [Definition().Shortcuts[0] with { Description = text }] },
+            Definition() with { InstallDirectory = ["OmniEurope", text] },
+            Definition() with { Shortcuts = [Definition().Shortcuts[0] with { Name = text }] },
+            Definition() with { RegistryComponents = [Definition().RegistryComponents[1] with { Key = @"Software\" + text }] },
+            Definition() with
+            {
+                RegistryComponents = [Definition().RegistryComponents[1] with { Values = [Definition().RegistryComponents[1].Values[0] with { Value = text }] }],
+            },
         })
         {
             string message = Should.Throw<InvalidDataException>(() => MsiPackageBuilder.Build(definition, new MsiBuildRequest(_source, "1.0.0", _temp.Combine("out", "cp.msi")))).Message;
@@ -215,6 +222,31 @@ public sealed class MsiPackageBuilderTests : IDisposable
         using MsiDatabase database = MsiDatabase.OpenReadOnly(result.OutputPath);
         Property(database, "ProductName").ShouldBe("Café € “App”");
         Property(database, "Manufacturer").ShouldBe("Éditeur");
+    }
+
+    [Theory]
+    [InlineData("中.txt")]
+    [InlineData("Łódź\\data.txt")]
+    public void A_published_file_or_folder_named_outside_the_msi_code_page_is_refused(string relativePath)
+    {
+        // Observed before the check: the build succeeded and the File and Directory tables held U+007F instead.
+        _temp.WriteFile(Path.Combine("publish", relativePath), "data"u8.ToArray());
+
+        string message = Should.Throw<InvalidDataException>(() => Build("1.0.0")).Message;
+
+        message.ShouldContain(relativePath);
+        message.ShouldContain("Windows-1252");
+    }
+
+    [Fact]
+    public void A_published_file_named_inside_the_msi_code_page_keeps_its_name()
+    {
+        _temp.WriteFile(@"publish\Café.txt", "data"u8.ToArray());
+
+        MsiBuildResult result = Build("1.0.0");
+
+        using MsiDatabase database = MsiDatabase.OpenReadOnly(result.OutputPath);
+        database.Query("SELECT `FileName` FROM `File`").Select(row => row[0]!.Split('|')[^1]).ShouldContain("Café.txt");
     }
 
     [Theory]

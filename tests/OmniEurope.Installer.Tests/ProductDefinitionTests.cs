@@ -100,6 +100,10 @@ public sealed class ProductDefinitionTests
     [InlineData("\"installDirectory\": [\"OmniEurope\", \"App\"]", "\"installDirectory\": [\"OmniEurope\", \"..\"]", "invalid folder name")]
     [InlineData("\"installDirectory\": [\"OmniEurope\", \"App\"]", "\"installDirectory\": [\"Omni:Europe\"]", "invalid folder name")]
     [InlineData("\"installDirectory\": [\"OmniEurope\", \"App\"]", "\"installDirectory\": [\".\"]", "invalid folder name")]
+    [InlineData("\"installDirectory\": [\"OmniEurope\", \"App\"]", "\"installDirectory\": [\"OmniEurope\", \"CON\"]", "invalid folder name")]
+    [InlineData("\"installDirectory\": [\"OmniEurope\", \"App\"]", "\"installDirectory\": [\"OmniEurope\", \"App.\"]", "invalid folder name")]
+    [InlineData("\"installDirectory\": [\"OmniEurope\", \"App\"]", "\"installDirectory\": [\"OmniEurope\", \"nul.txt\"]", "invalid folder name")]
+    [InlineData("\"installDirectory\": [\"OmniEurope\", \"App\"]", "\"installDirectory\": [\"OmniEurope\", \"COM¹\"]", "invalid folder name")]
     [InlineData("\"id\": \"Settings\"", "\"id\": \"9 settings\"", "not a valid identifier")]
     public void A_path_folder_or_identifier_that_would_break_the_package_is_refused(string field, string replacement, string expected)
     {

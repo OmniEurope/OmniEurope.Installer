@@ -161,24 +161,7 @@ internal static partial class ProductDefinitionValidator
     /// </summary>
     private static void ValidateCodePage(List<string> errors, ProductDefinition definition)
     {
-        Encoding windows1252 = CodePagesEncodingProvider.Instance.GetEncoding(1252, EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback)!;
-
-        void Check(string field, string? text)
-        {
-            if (text is null)
-            {
-                return;
-            }
-
-            try
-            {
-                windows1252.GetBytes(text);
-            }
-            catch (EncoderFallbackException)
-            {
-                errors.Add($"{field} holds characters outside the Windows-1252 code page of the MSI");
-            }
-        }
+        void Check(string field, string? text) => RequireCodePage(errors, field, text);
 
         Check("name", definition.Name);
         Check("manufacturer", definition.Manufacturer);
@@ -216,6 +199,44 @@ internal static partial class ProductDefinitionValidator
                 Check(field, value.Name);
                 Check(field, value.Value);
             }
+        }
+    }
+
+    /// <summary>
+    /// Refuses the relative paths of the published files whose file or folder names do not fit the Windows-1252 code
+    /// page of the MSI: the <c>File</c> and <c>Directory</c> tables would store them with U+007F, under another name.
+    /// </summary>
+    public static void ValidatePublishedNames(IEnumerable<string> relativePaths, string source)
+    {
+        var errors = new List<string>();
+        foreach (string path in relativePaths)
+        {
+            RequireCodePage(errors, $"published file '{path}'", path);
+        }
+
+        if (errors.Count > 0)
+        {
+            throw new InvalidDataException($"{source}: {string.Join("; ", errors)}.");
+        }
+    }
+
+    private static readonly Encoding Windows1252 =
+        CodePagesEncodingProvider.Instance.GetEncoding(1252, EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback)!;
+
+    private static void RequireCodePage(List<string> errors, string field, string? text)
+    {
+        if (text is null)
+        {
+            return;
+        }
+
+        try
+        {
+            Windows1252.GetBytes(text);
+        }
+        catch (EncoderFallbackException)
+        {
+            errors.Add($"{field} holds characters outside the Windows-1252 code page of the MSI");
         }
     }
 
