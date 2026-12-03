@@ -19,6 +19,8 @@ Notable changes to this project are documented here, following the Keep a Change
   payload of the former format. The host and its payload are always written together by `oe-installer setup`.
 - The product definition is refused when a text stored in the MSI does not fit the Windows-1252 code page (it was
   stored as U+007F), and when a shortcut name, shortcut folder or install folder is not a valid Windows file name.
+- The build is refused, naming the relative path, when a published file or folder name does not fit the Windows-1252
+  code page (it was stored as U+007F in the `File` and `Directory` tables, so the product installed under another name).
 - Wizard: Enter and Escape trigger the primary and Cancel buttons, system colors in high contrast, language
   preselected from the Windows display language; a recorded install folder is used only when it is an absolute path.
 - The setup host ends with `1603` and a message on a malformed registry value, a denied key or a failed Windows call.
