@@ -8,13 +8,14 @@ namespace OmniEurope.Installer.Setup;
 public static class SetupPackageBuilder
 {
     /// <summary>Writes the setup executable described by <paramref name="request"/>.</summary>
-    /// <exception cref="InvalidDataException">The definition is invalid or has no setup section.</exception>
+    /// <exception cref="InvalidDataException">The definition is invalid or has no setup section, or the host does not read the current setup format.</exception>
     public static void Build(ProductDefinition definition, SetupBuildRequest request)
     {
         ProductDefinitionValidator.Validate(definition, nameof(definition));
         SetupDefinition setup = definition.Setup
             ?? throw new InvalidDataException($"The definition of {definition.Name} has no 'setup' section.");
         SetupConfig config = CreateConfig(definition, setup, request.MsiPath);
+        EnsureHostReadsCurrentFormat(request.HostExecutable);
 
         string outputPath = Path.GetFullPath(request.OutputPath);
         Directory.CreateDirectory(Path.GetDirectoryName(outputPath)!);
@@ -34,6 +35,18 @@ public static class SetupPackageBuilder
         finally
         {
             File.Delete(workPath);
+        }
+    }
+
+    // The host compiles SetupPayload by file link, so its string heap holds the format magic as UTF-16LE. A host built
+    // for another payload format (or any other program) lacks it and would only fail on the end user's machine.
+    private static void EnsureHostReadsCurrentFormat(string hostExecutable)
+    {
+        byte[] marker = System.Text.Encoding.Unicode.GetBytes(SetupPayload.FormatMagic);
+        if (File.ReadAllBytes(hostExecutable).AsSpan().IndexOf(marker) < 0)
+        {
+            throw new InvalidDataException(
+                $"{hostExecutable} is not a setup host that reads the setup format {SetupPayload.FormatMagic}; use the OmniEurope.Installer.Setup.exe of this version.");
         }
     }
 

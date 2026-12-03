@@ -17,6 +17,9 @@ Notable changes to this project are documented here, following the Keep a Change
 
 - Setup payload format `OESETUP2` (trailer with the MSI SHA-256, `SetupPayload.MsiSha256`); a setup host refuses a
   payload of the former format. The host and its payload are always written together by `oe-installer setup`.
+- `oe-installer setup` refuses a `--host` that does not read the current setup format (`OESETUP2`) instead of writing a
+  setup that fails on the end user's machine; the wizard and a recorded install folder refuse a folder that resolves
+  to a drive or share root (`C:\..`, `\\server\share`).
 - The product definition is refused when a text stored in the MSI does not fit the Windows-1252 code page (it was
   stored as U+007F), and when a shortcut name, shortcut folder or install folder is not a valid Windows file name.
 - Wizard: Enter and Escape trigger the primary and Cancel buttons, system colors in high contrast, language

@@ -8,7 +8,8 @@ namespace OmniEurope.Installer.Tests;
 public sealed class SetupPackageBuilderTests : IDisposable
 {
     private static readonly string IconSource = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
-    private static readonly string HostStandIn = Path.Combine(Environment.SystemDirectory, "expand.exe");
+    private static readonly string SetupHost = typeof(SetupPackageBuilderTests).Assembly.GetCustomAttributes(typeof(System.Reflection.AssemblyMetadataAttribute), false)
+        .Cast<System.Reflection.AssemblyMetadataAttribute>().Single(attribute => attribute.Key == "SetupHost").Value!;
 
     private readonly TempFolder _temp = new();
 
@@ -21,7 +22,7 @@ public sealed class SetupPackageBuilderTests : IDisposable
         string license = _temp.WriteFile("license.rtf", @"{\rtf1 License}"u8.ToArray());
         string output = _temp.Combine("out", "App-Setup.exe");
 
-        SetupPackageBuilder.Build(definition, new SetupBuildRequest(HostStandIn, msi, license, IconSource, output));
+        SetupPackageBuilder.Build(definition, new SetupBuildRequest(SetupHost, msi, license, IconSource, output));
 
         using var input = File.OpenRead(output);
         SetupPayload payload = SetupPayload.Read(input);
@@ -46,7 +47,7 @@ public sealed class SetupPackageBuilderTests : IDisposable
         (ProductDefinition definition, string msi) = BuildMsi();
         string output = _temp.Combine("App-Setup.exe");
 
-        SetupPackageBuilder.Build(definition, new SetupBuildRequest(HostStandIn, msi, null, IconSource, output));
+        SetupPackageBuilder.Build(definition, new SetupBuildRequest(SetupHost, msi, null, IconSource, output));
 
         var (expectedGroup, expectedImages) = IconResources.ReadFirstGroup(IconSource);
         var (group, images) = IconResources.ReadFirstGroup(output);
@@ -71,7 +72,7 @@ public sealed class SetupPackageBuilderTests : IDisposable
         string output = _temp.Combine("out", "App-Setup.exe");
 
         Should.Throw<InvalidDataException>(() => ProductDefinition.Load(json)).Message.ShouldContain("installDirectory");
-        Should.Throw<InvalidDataException>(() => SetupPackageBuilder.Build(definition, new SetupBuildRequest(HostStandIn, msi, null, IconSource, output)))
+        Should.Throw<InvalidDataException>(() => SetupPackageBuilder.Build(definition, new SetupBuildRequest(SetupHost, msi, null, IconSource, output)))
             .Message.ShouldContain("installDirectory");
         File.Exists(output).ShouldBeFalse();
         Directory.Exists(Path.GetDirectoryName(output)).ShouldBeFalse();
@@ -83,13 +84,13 @@ public sealed class SetupPackageBuilderTests : IDisposable
         (ProductDefinition definition, string msi) = BuildMsi();
         ProductDefinition other = definition with { UpgradeCode = Guid.NewGuid() };
 
-        Should.Throw<InvalidDataException>(() => SetupPackageBuilder.Build(other, new SetupBuildRequest(HostStandIn, msi, null, IconSource, _temp.Combine("x.exe"))));
+        Should.Throw<InvalidDataException>(() => SetupPackageBuilder.Build(other, new SetupBuildRequest(SetupHost, msi, null, IconSource, _temp.Combine("x.exe"))));
     }
 
     [Fact]
     public void A_file_without_payload_is_refused()
     {
-        using var input = File.OpenRead(HostStandIn);
+        using var input = File.OpenRead(SetupHost);
 
         Should.Throw<InvalidDataException>(() => SetupPayload.Read(input));
     }
@@ -124,8 +125,36 @@ public sealed class SetupPackageBuilderTests : IDisposable
     {
         (ProductDefinition definition, string msi) = BuildMsi();
 
-        Should.Throw<InvalidDataException>(() => SetupPackageBuilder.Build(definition with { Setup = null }, new SetupBuildRequest(HostStandIn, msi, null, IconSource, _temp.Combine("x.exe"))))
+        Should.Throw<InvalidDataException>(() => SetupPackageBuilder.Build(definition with { Setup = null }, new SetupBuildRequest(SetupHost, msi, null, IconSource, _temp.Combine("x.exe"))))
             .Message.ShouldContain("no 'setup' section");
+    }
+
+    [Fact]
+    public void A_host_that_does_not_read_the_current_payload_format_is_refused_without_writing_output()
+    {
+        (ProductDefinition definition, string msi) = BuildMsi();
+        // An older host: the real one whose format magic reads OESETUP1 (UTF-16LE, as the compiler stores the literal).
+        byte[] current = System.Text.Encoding.Unicode.GetBytes("OESETUP2");
+        byte[] host = File.ReadAllBytes(SetupHost);
+        int found = 0;
+        for (int index = host.AsSpan().IndexOf(current); index >= 0; index = host.AsSpan().IndexOf(current))
+        {
+            System.Text.Encoding.Unicode.GetBytes("OESETUP1").CopyTo(host, index);
+            found++;
+        }
+
+        found.ShouldBeGreaterThan(0);
+        string olderHost = _temp.WriteFile("older-host.exe", host);
+        string notAHost = Path.Combine(Environment.SystemDirectory, "expand.exe");
+
+        foreach (string candidate in new[] { olderHost, notAHost })
+        {
+            string output = _temp.Combine("out", Path.GetFileName(candidate));
+            Should.Throw<InvalidDataException>(() => SetupPackageBuilder.Build(definition, new SetupBuildRequest(candidate, msi, null, IconSource, output)))
+                .Message.ShouldContain("OESETUP2");
+            File.Exists(output).ShouldBeFalse();
+            File.Exists(output + ".tmp").ShouldBeFalse();
+        }
     }
 
     [Fact]
@@ -212,7 +241,7 @@ public sealed class SetupPackageBuilderTests : IDisposable
     {
         string source = _temp.Combine("publish");
         Directory.CreateDirectory(source);
-        File.Copy(HostStandIn, Path.Combine(source, "Sample.exe"), overwrite: true);
+        File.Copy(SetupHost, Path.Combine(source, "Sample.exe"), overwrite: true);
         var definition = new ProductDefinition
         {
             Name = "App",

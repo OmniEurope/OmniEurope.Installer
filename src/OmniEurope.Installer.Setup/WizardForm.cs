@@ -204,7 +204,8 @@ internal sealed class WizardForm : Form
         _next.Enabled = _page switch
         {
             WizardPage.License => _pages.AcceptBox.Checked,
-            WizardPage.Directory => !string.IsNullOrWhiteSpace(_pages.FolderBox.Text),
+            // The same test as a recorded folder: a drive or share root (C:\, C:\..) cannot be chosen.
+            WizardPage.Directory => InstallChoices.IsUsableInstallFolder(_pages.FolderBox.Text.Trim()),
             WizardPage.Maintenance => SetupDecision.CanProceed(_session.Mode, _pages.UninstallChoice.Checked),
             _ => true,
         };

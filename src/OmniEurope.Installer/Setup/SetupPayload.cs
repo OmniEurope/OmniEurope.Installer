@@ -21,7 +21,9 @@ namespace OmniEurope.Installer.Setup;
 /// <summary>Where the carried parts sit inside a setup executable.</summary>
 public sealed class SetupPayload
 {
-    private static readonly byte[] Magic = Encoding.ASCII.GetBytes("OESETUP2");
+    // The setup builder checks that the host program carries this literal (UTF-16LE in its string heap) before using it.
+    internal const string FormatMagic = "OESETUP2";
+    private static readonly byte[] Magic = Encoding.ASCII.GetBytes(FormatMagic);
     private const int HashLength = 32;
     private const int TrailerLength = 3 * sizeof(long) + HashLength + 8;
 

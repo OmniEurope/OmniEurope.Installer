@@ -108,6 +108,10 @@ public sealed class SetupHostLogicTests
     [InlineData(@"C:\")]
     [InlineData(@"\\?\C:\App")]
     [InlineData(@"\\.\C:\App")]
+    [InlineData(@"C:\.")]
+    [InlineData(@"C:\..")]
+    [InlineData(@"C:\ ")]
+    [InlineData(@"\\server\share")]
     public void A_recorded_folder_that_is_not_an_absolute_path_is_ignored(string recorded)
     {
         SetupConfig config = Config();
@@ -116,6 +120,24 @@ public sealed class SetupHostLogicTests
         choices.ApplySettings(name => name == "InstallFolder" ? recorded : null, config);
 
         choices.InstallFolder.ShouldBe(@"C:\Program Files\OmniEurope\App");
+    }
+
+    [Theory]
+    [InlineData(@"C:\", false)]
+    [InlineData(@"C:\.", false)]
+    [InlineData(@"C:\..", false)]
+    [InlineData(@"C:\ ", false)]
+    [InlineData(@"C:\App\..", false)]
+    [InlineData(@"\\server\share", false)]
+    [InlineData(@"\\server\share\", false)]
+    [InlineData(@"\\server\share\App\..", false)]
+    [InlineData(@"C:\App", true)]
+    [InlineData(@"C:\App\.", true)]
+    [InlineData(@"C:\Program Files\OmniEurope\App", true)]
+    [InlineData(@"\\server\share\App", true)]
+    public void An_install_folder_must_resolve_below_a_drive_or_share_root(string folder, bool usable)
+    {
+        InstallChoices.IsUsableInstallFolder(folder).ShouldBe(usable);
     }
     [Fact]
     public void Recorded_settings_override_the_defaults_and_missing_ones_are_kept()
