@@ -25,12 +25,17 @@
   Proof: `CHANGELOG.md` [Unreleased].
 - [x] R-07 PLAN-002 lot 3 (integration scenarios, standard user included) proven. Proof: CI run 44111634720 on
   `c7d3f56`, `integration.trx: 9 executed, 9 passed, 0 failed`.
-- [~] R-08 A recorded or chosen install folder that resolves to a drive or share root (`C:\.`, `C:\`) is refused, in
-  the wizard too.
-- [~] R-09 The setup builder refuses a `--host` that does not read the current payload format.
-- [~] R-10 Published file and folder names outside Windows-1252 are refused instead of stored as U+007F.
-- [~] R-11 Tests that fail without the host hardenings: Explorer by full path, `SetDefaultDllDirectories`, the
-  widened `1603` failure filter, the remaining Windows-1252 and install-folder cases.
+- [x] R-08 A recorded or chosen install folder that resolves to a drive or share root (`C:\.`, `C:\`) is refused, in
+  the wizard too. Proof: merge `a577191`; `An_install_folder_must_resolve_below_a_drive_or_share_root` fails 7 of 12
+  cases without the fix, passes with it.
+- [x] R-09 The setup builder refuses a `--host` that does not read the current payload format. Proof: merge `a577191`;
+  `A_host_that_does_not_read_the_current_payload_format_is_refused_without_writing_output` fails without the check.
+- [x] R-10 Published file and folder names outside Windows-1252 are refused instead of stored as U+007F. Proof: merge
+  `cc4efea`; `A_published_file_or_folder_named_outside_the_msi_code_page_is_refused` fails 2 of 2 without the check.
+- [x] R-11 Tests that fail without the host hardenings: Explorer by full path, `SetDefaultDllDirectories`, the
+  widened `1603` failure filter, the remaining Windows-1252 and install-folder cases. Proof: merges `cc4efea` and
+  `c6c5a2c`; `NativeSearchPathTests` fails without the `SetDefaultDllDirectories` call; unit suite 206/206 on .NET 11
+  and .NET 10.
 
 ### Decisions for the owner
 
