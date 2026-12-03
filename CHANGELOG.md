@@ -19,6 +19,9 @@ Notable changes to this project are documented here, following the Keep a Change
   `SetupPayload.Read` and the setup host refuse a payload of the former `OESETUP1` format, so a setup executable built
   by version 1.0.0 cannot be read by this version. The host and its payload are always written together by
   `oe-installer setup`.
+- `oe-installer setup` refuses a `--host` that does not read the current setup format (`OESETUP2`) instead of writing a
+  setup that fails on the end user's machine; the wizard and a recorded install folder refuse a folder that resolves
+  to a drive or share root (`C:\..`, `\\server\share`).
 - The product definition is refused when a text stored in the MSI does not fit the Windows-1252 code page (it was
   stored as U+007F), and when a shortcut name, shortcut folder or install folder is not a valid Windows file name.
 - The build is refused, naming the relative path, when a published file or folder name does not fit the Windows-1252
