@@ -1,4 +1,4 @@
-// kit-model RepositoryScan 2
+// kit-model RepositoryScan 3
 //
 // File enumeration for repository-wide guard tests, with one property the raw
 // Directory.EnumerateFiles does not have: it refuses to return nothing.
@@ -11,9 +11,13 @@
 // nested checkout is another branch's code and changes under the scan: a parallel agent deleting a file
 // made two architecture guards throw FileNotFoundException (observed in a nested checkout).
 //
-// Public-repository adaptation of version 2: a nested checkout is recognised by the .git entry (folder
-// or file) at its root instead of by the name of the folder a tool keeps its worktrees in, so every
-// worktree location is skipped without naming any tool. This covers every folder version 2 skips.
+// Version 3: the pipeline work directories inside a checkout are skipped too (.pipeline-cache, the NuGet and
+// tool cache a cold pipeline run writes under the source tree, and .pipeline-artifacts, the CI payload): they
+// hold third-party files that fail the guards on a cold-cache run.
+//
+// Public-repository adaptation: a nested checkout is recognised by the .git entry (folder or file) at its
+// root instead of by the name of the folder a tool keeps its worktrees in, so every worktree location is
+// skipped without naming any tool. This covers every folder the model skips.
 //
 // Copy as is next to the guards that use it (FileSizeAuditTests) and adjust only the namespace. The
 // repository root is the folder holding global.json, found by walking up from the test binary, so no
@@ -76,7 +80,7 @@ internal static class RepositoryScan
     }
 
     private static readonly HashSet<string> SkippedFolders =
-        new(StringComparer.OrdinalIgnoreCase) { "bin", "obj", "node_modules", ".git", ".worktrees" };
+        new(StringComparer.OrdinalIgnoreCase) { "bin", "obj", "node_modules", ".pipeline-cache", ".pipeline-artifacts", ".git", ".worktrees" };
 
     private static void Collect(string directory, string pattern, List<string> files)
     {
@@ -87,7 +91,7 @@ internal static class RepositoryScan
         }
     }
 
-    /// <summary>Build output and nested checkouts (other branches' code), never part of a scan. Only folders
+    /// <summary>Build output, pipeline work directories and nested checkouts (other branches' code), never part of a scan. Only folders
     /// below the scanned directory are judged: the checkout running the scan is itself a checkout.</summary>
     private static bool IsSkipped(string folder)
         => SkippedFolders.Contains(Path.GetFileName(folder)) || Path.Exists(Path.Combine(folder, ".git"));

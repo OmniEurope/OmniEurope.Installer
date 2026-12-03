@@ -116,6 +116,14 @@ internal sealed class SetupSession : IDisposable
     public uint Run(SetupAction action, InstallChoices choices, IDictionary<string, string> overrides)
     {
         InstallScope scope = Scope ?? throw new InvalidOperationException("The installation context is not chosen.");
+        if (action != SetupAction.Uninstall)
+        {
+            // The package Windows Installer is about to read is still the one the setup carries; checked before the
+            // running application is closed, so a damaged package does not close it for nothing. The lock keeps it
+            // unchanged until Windows Installer reads it.
+            _msi.Verify();
+        }
+
         string? installFolder = InstalledFolder() ?? choices.InstallFolder;
         RunningApplication.Close(installFolder, Config.MainExecutable, Report);
 
@@ -126,12 +134,6 @@ internal sealed class SetupSession : IDisposable
         uint result;
         try
         {
-            if (action != SetupAction.Uninstall)
-            {
-                // The package Windows Installer is about to read is still the one the setup carries.
-                _msi.Verify();
-            }
-
             result = action switch
             {
                 SetupAction.Uninstall => operation.Uninstall(Installed?.ProductCode ?? Config.ProductCode),
@@ -183,12 +185,11 @@ internal sealed class SetupSession : IDisposable
         {
             Directory.Delete(_workFolder, recursive: true);
         }
-        catch (IOException)
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            // Windows Installer may still hold the package for a moment; %TEMP% cleanup takes it later.
-        }
-        catch (UnauthorizedAccessException)
-        {
+            // Windows Installer may still hold the package for a moment; %TEMP% cleanup takes it later. Traced, not
+            // logged: the setup's result is already decided, and a failing log write must not turn it into an error.
+            Trace.TraceWarning($"The setup work folder {_workFolder} is left for the temporary folder cleanup: {exception.Message}");
         }
     }
 

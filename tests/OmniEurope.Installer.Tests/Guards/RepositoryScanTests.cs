@@ -16,6 +16,9 @@ public sealed class RepositoryScanTests
         temp.WriteFile(Path.Combine("src", "bin", "Debug", "Built.cs"), Content);
         temp.WriteFile(Path.Combine("src", "obj", "Generated.cs"), Content);
         temp.WriteFile(Path.Combine(".worktrees", "a1b2", "src", "Other.cs"), Content);
+        // Pipeline work directories: third-party caches and CI payloads written under the source tree.
+        temp.WriteFile(Path.Combine(".pipeline-cache", "nuget", "Package.cs"), Content);
+        temp.WriteFile(Path.Combine(".pipeline-artifacts", "payload", "Staged.cs"), Content);
         // A worktree kept by any tool under any folder name: its root holds a .git file.
         temp.WriteFile(Path.Combine("tool-state", "worktrees", "x9y8", ".git"), Encoding.UTF8.GetBytes("gitdir: elsewhere"));
         temp.WriteFile(Path.Combine("tool-state", "worktrees", "x9y8", "src", "Branch.cs"), Content);

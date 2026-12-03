@@ -222,6 +222,8 @@ public sealed class MsiPackageBuilderTests : IDisposable
     [InlineData("nul.txt")]
     [InlineData("COM1")]
     [InlineData("lpt9")]
+    [InlineData("COM¹")]
+    [InlineData("lpt³.log")]
     [InlineData("App.")]
     [InlineData("App ")]
     [InlineData("A:B")]

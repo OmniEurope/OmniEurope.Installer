@@ -26,9 +26,10 @@ internal sealed class TempFolder : IDisposable
         {
             Directory.Delete(Path, recursive: true);
         }
-        catch (IOException)
+        catch (IOException exception)
         {
             // A process started by the test (msiexec) can still hold a handle; the OS temp cleanup takes it.
+            TestContext.Current.SendDiagnosticMessage($"Temporary folder {Path} left for the OS cleanup: {exception.Message}");
         }
     }
 }
