@@ -2,8 +2,8 @@
 # PLAN-001: Acceptance list
 
 > Status: **open** (created 2026-12-03). Every requested item that is not finished, with its state: `[ ]` to do,
-> `[~]` in progress, `[x]` done with its proof on the line, `[!]` blocked with the reason (options given where the
-> owner must decide). A done item keeps its proof until the owner closes it. Reserved number: this file is always
+> `[~]` in progress, `[x]` done with its proof on the line, `[!]` blocked with the reason, `[?]` waiting for an owner decision
+> (options and recommendation on the line). A done item keeps its proof until the owner closes it. Reserved number: this file is always
 > PLAN-001; the former initial-scope plan is now [PLAN-004](PLAN-004-initial-scope.md).
 
 ## Acceptance
@@ -37,21 +37,29 @@
   `c6c5a2c`; `NativeSearchPathTests` fails without the `SetDefaultDllDirectories` call; unit suite 206/206 on .NET 11
   and .NET 10.
 
+### Release tags (request of 2026-11-19, relayed 2026-12-05)
+
+- [x] R-23 Every published version carries a tag, named after the version without prefix, on the published commit of
+  `main`. Proof, 2026-12-05: nuget.org lists only `1.0.0` for both packages; the publish run that pushed them ran on
+  `a99e56e` (success); `git ls-remote --tags origin` lists `refs/tags/1.0.0` at `a99e56e`, the tip of `origin/main`;
+  `publish-nuget.yml` starts from a GitHub release (which creates the tag), refuses a tag that is not a bare version
+  and a release commit that is not on `main`. No tag was missing, none was added.
+
 ### Decisions for the owner
 
-- [!] R-12 Version after the `OESETUP2` break (1.0.0 is published). Options: (a) next version 2.0.0; (b) keep reading
+- [?] R-12 Version after the `OESETUP2` break (1.0.0 is published). Options: (a) next version 2.0.0; (b) keep reading
   `OESETUP1` in `SetupPayload.Read` and the host, stay on 1.x; (c) 1.1.0 with the break documented (not SemVer).
   Recommended: (a).
-- [!] R-13 Default language of a first `/quiet` install, changed from a fixed French to the Windows display language.
+- [?] R-13 Default language of a first `/quiet` install, changed from a fixed French to the Windows display language.
   Options: (a) keep the Windows display language; (b) back to French; (c) require `/lang` in quiet mode.
   Recommended: (a), documented in the README.
-- [!] R-14 The CI installs a second SDK (`dotnet-version: 10.0.x`) to run the .NET 10 tests, which the one-SDK-floor
+- [?] R-14 The CI installs a second SDK (`dotnet-version: 10.0.x`) to run the .NET 10 tests, which the one-SDK-floor
   rule flags. Options: (a) record a justified exception for this line; (b) install only the .NET 10 runtime with the
   official install script; (c) stop running the .NET 10 tests in CI. Recommended: (b).
 
 ### Blocked on an environment or another repository
 
-- [!] R-15 ICE validation of a produced MSI (PLAN-004 lot 1): the Windows SDK MSI tools are not installed here.
+- [!] R-15 ICE validation of a produced MSI (PLAN-004 lot 1): the Windows SDK MSI tools are not installed here (checked again 2026-12-05).
   Options: (a) install the Windows SDK MSI tools on this machine; (b) run ICE validation in the CI job if its image
   carries them.
 - [!] R-16 A complete interactive run of the wizard (PLAN-004 lot 3), the log viewer started without the setup's
