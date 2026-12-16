@@ -9,3 +9,6 @@ TestResults/
 coverage/
 *.nupkg
 *.snupkg
+
+# Temporary worktree folders
+.worktrees/
