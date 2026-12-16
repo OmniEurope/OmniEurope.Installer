@@ -27,7 +27,7 @@ public sealed class MsiPackageBuilderTests : IDisposable
 
     public void Dispose() => _temp.Dispose();
 
-    [Fact]
+    [WindowsFact]
     public void The_database_holds_the_product_identity_files_and_major_upgrade()
     {
         MsiBuildResult result = Build("1.2.3");
@@ -50,7 +50,7 @@ public sealed class MsiPackageBuilderTests : IDisposable
         upgrade[1].ShouldBe([null, "1.2.3", "513", "OE_UPGRADE_DETECTED"], ignoreOrder: false);
     }
 
-    [Fact]
+    [WindowsFact]
     public void Shortcuts_registry_and_summary_follow_the_definition()
     {
         MsiBuildResult result = Build("1.2.3");
@@ -71,7 +71,7 @@ public sealed class MsiPackageBuilderTests : IDisposable
         database.GetSummaryProperty(1).ShouldBe(1252);
     }
 
-    [Fact]
+    [WindowsFact]
     public void An_administrative_install_extracts_every_file_unchanged()
     {
         MsiBuildResult result = Build("1.2.3");
@@ -91,7 +91,7 @@ public sealed class MsiPackageBuilderTests : IDisposable
         File.Exists(Path.Combine(installRoot, "old.msi")).ShouldBeFalse();
     }
 
-    [Fact]
+    [WindowsFact]
     public void Component_guids_do_not_change_between_versions()
     {
         MsiBuildResult first = Build("1.0.0", "first.msi");
@@ -101,7 +101,7 @@ public sealed class MsiPackageBuilderTests : IDisposable
         first.ProductCode.ShouldNotBe(second.ProductCode);
     }
 
-    [Theory]
+    [WindowsTheory]
     [InlineData("1.2")]
     [InlineData("256.0.0")]
     [InlineData("1.0.65536")]
@@ -112,7 +112,7 @@ public sealed class MsiPackageBuilderTests : IDisposable
         Should.Throw<ArgumentException>(() => Build(version));
     }
 
-    [Fact]
+    [WindowsFact]
     public void Shortcuts_in_the_same_start_menu_folder_share_it_and_a_folderless_one_goes_to_the_menu_root()
     {
         ProductDefinition definition = Definition() with
@@ -134,7 +134,7 @@ public sealed class MsiPackageBuilderTests : IDisposable
         database.Query("SELECT `Directory` FROM `Directory` WHERE `Directory_Parent` = ?", "ProgramMenuFolder").ShouldHaveSingleItem();
     }
 
-    [Fact]
+    [WindowsFact]
     public void An_unknown_registry_root_is_refused_rather_than_mapped_to_a_hive()
     {
         ProductDefinition definition = Definition() with
@@ -146,7 +146,7 @@ public sealed class MsiPackageBuilderTests : IDisposable
             .Message.ShouldContain("unknown root");
     }
 
-    [Fact]
+    [WindowsFact]
     public void The_public_builder_rejects_the_same_invalid_definition_as_json_without_writing_output()
     {
         ProductDefinition definition = Definition() with { InstallDirectory = [] };
@@ -166,7 +166,7 @@ public sealed class MsiPackageBuilderTests : IDisposable
         Directory.Exists(Path.GetDirectoryName(output)).ShouldBeFalse();
     }
 
-    [Fact]
+    [WindowsFact]
     public void A_missing_or_empty_published_folder_is_refused()
     {
         string empty = _temp.Combine("empty");
@@ -177,7 +177,7 @@ public sealed class MsiPackageBuilderTests : IDisposable
             .Message.ShouldContain("No file to install");
     }
 
-    [Fact]
+    [WindowsFact]
     public void A_missing_main_executable_is_refused()
     {
         File.Delete(Path.Combine(_source, "Sample.exe"));
@@ -185,7 +185,7 @@ public sealed class MsiPackageBuilderTests : IDisposable
         Should.Throw<FileNotFoundException>(() => Build("1.0.0")).Message.ShouldContain("Sample.exe");
     }
 
-    [Theory]
+    [WindowsTheory]
     [InlineData("Ελληνικά")]
     [InlineData("日本語")]
     [InlineData("App €Ł")]
@@ -213,7 +213,7 @@ public sealed class MsiPackageBuilderTests : IDisposable
         }
     }
 
-    [Fact]
+    [WindowsFact]
     public void Windows_1252_text_outside_ascii_round_trips()
     {
         MsiBuildResult result = MsiPackageBuilder.Build(Definition() with { Name = "Café € “App”", Manufacturer = "Éditeur" },
@@ -224,7 +224,7 @@ public sealed class MsiPackageBuilderTests : IDisposable
         Property(database, "Manufacturer").ShouldBe("Éditeur");
     }
 
-    [Theory]
+    [WindowsTheory]
     [InlineData("中.txt")]
     [InlineData("Łódź\\data.txt")]
     public void A_published_file_or_folder_named_outside_the_msi_code_page_is_refused(string relativePath)
@@ -238,7 +238,7 @@ public sealed class MsiPackageBuilderTests : IDisposable
         message.ShouldContain("Windows-1252");
     }
 
-    [Fact]
+    [WindowsFact]
     public void A_published_file_named_inside_the_msi_code_page_keeps_its_name()
     {
         _temp.WriteFile(@"publish\Café.txt", "data"u8.ToArray());
@@ -249,7 +249,7 @@ public sealed class MsiPackageBuilderTests : IDisposable
         database.Query("SELECT `FileName` FROM `File`").Select(row => row[0]!.Split('|')[^1]).ShouldContain("Café.txt");
     }
 
-    [Theory]
+    [WindowsTheory]
     [InlineData("CON")]
     [InlineData("nul.txt")]
     [InlineData("COM1")]
@@ -272,7 +272,7 @@ public sealed class MsiPackageBuilderTests : IDisposable
             .Message.ShouldContain("invalid folder name");
     }
 
-    [Fact]
+    [WindowsFact]
     public void A_shortcut_name_longer_than_a_reasonable_file_name_is_refused()
     {
         ProductDefinition definition = Definition() with { Shortcuts = [Definition().Shortcuts[0] with { Name = new string('a', 101) }] };

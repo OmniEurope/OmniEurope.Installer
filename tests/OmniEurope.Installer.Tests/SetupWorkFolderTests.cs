@@ -14,7 +14,7 @@ public sealed class SetupWorkFolderTests : IDisposable
 
     public void Dispose() => _temp.Dispose();
 
-    [Fact]
+    [WindowsFact]
     public void The_work_folder_grants_only_the_user_system_and_administrators_and_inherits_nothing()
     {
         string folder = PrivateFolder.Create(_temp.Path);
@@ -36,7 +36,7 @@ public sealed class SetupWorkFolderTests : IDisposable
         PrivateFolder.Create(_temp.Path).ShouldNotBe(folder);
     }
 
-    [Fact]
+    [WindowsFact]
     public void A_group_folder_planted_as_a_link_is_bypassed_for_a_folder_directly_under_the_root()
     {
         string elsewhere = _temp.Combine("elsewhere");
@@ -54,7 +54,7 @@ public sealed class SetupWorkFolderTests : IDisposable
         Directory.Delete(group);
     }
 
-    [Fact]
+    [WindowsFact]
     public void Only_the_user_system_and_administrators_are_trusted_owners()
     {
         using WindowsIdentity current = WindowsIdentity.GetCurrent();
@@ -67,7 +67,7 @@ public sealed class SetupWorkFolderTests : IDisposable
         PrivateFolder.IsAllowedOwner(new SecurityIdentifier("S-1-5-21-1-2-3-1001")).ShouldBeFalse();
     }
 
-    [Fact]
+    [WindowsFact]
     public void A_locked_package_stays_readable_by_windows_installer_but_cannot_be_written_replaced_or_deleted()
     {
         string folder = PrivateFolder.Create(_temp.Path);
@@ -111,7 +111,7 @@ public sealed class SetupWorkFolderTests : IDisposable
         File.Delete(copy);
     }
 
-    [Fact]
+    [WindowsFact]
     public void A_file_locked_without_an_expected_hash_records_its_own_and_verifies_against_it()
     {
         string license = _temp.WriteFile("license.rtf", @"{\rtf1 License}"u8.ToArray());

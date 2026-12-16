@@ -5,7 +5,7 @@ namespace OmniEurope.Installer.Tests;
 
 public sealed class MsiDatabaseTests
 {
-    [Fact]
+    [WindowsFact]
     public void A_rejected_statement_reports_the_Windows_Installer_error()
     {
         using var temp = new TempFolder();
@@ -18,7 +18,7 @@ public sealed class MsiDatabaseTests
         exception.Message.ShouldContain("1615");
     }
 
-    [Fact]
+    [WindowsFact]
     public void A_stream_written_in_a_row_is_read_back_unchanged()
     {
         using var temp = new TempFolder();
@@ -33,7 +33,7 @@ public sealed class MsiDatabaseTests
         Should.Throw<InvalidOperationException>(() => database.ReadStream("SELECT `Data` FROM `Blob` WHERE `Name` = ?", "two"));
     }
 
-    [Fact]
+    [WindowsFact]
     public void A_disposed_database_refuses_further_use()
     {
         using var temp = new TempFolder();

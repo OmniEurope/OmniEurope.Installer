@@ -93,7 +93,7 @@ public sealed class ProductDefinitionTests
         LoadInvalid(json).ShouldContain("'Settings' records setup.settingsKey under CurrentUser; use Installation");
     }
 
-    [Theory]
+    [WindowsTheory]
     [InlineData("\"mainExecutable\": \"App.exe\"", "\"mainExecutable\": \"..\\\\App.exe\"", "mainExecutable")]
     [InlineData("\"mainExecutable\": \"App.exe\"", "\"mainExecutable\": \"C:\\\\App.exe\"", "mainExecutable")]
     [InlineData("\"installDirectory\": [\"OmniEurope\", \"App\"]", "\"installDirectory\": []", "at least one folder")]
