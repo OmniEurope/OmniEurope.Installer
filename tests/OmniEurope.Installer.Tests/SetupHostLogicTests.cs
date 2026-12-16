@@ -19,7 +19,7 @@ public sealed class SetupHostLogicTests
         ],
     };
 
-    [Fact]
+    [WindowsFact]
     public void Explorer_is_started_by_its_full_path_in_the_Windows_folder()
     {
         Path.IsPathRooted(WindowsPrograms.Explorer).ShouldBeTrue(WindowsPrograms.Explorer);
@@ -48,7 +48,7 @@ public sealed class SetupHostLogicTests
         SetupDecision.CanProceed(Enum.Parse<SetupMode>(mode), uninstall).ShouldBe(expected);
     }
 
-    [Theory]
+    [WindowsTheory]
     [InlineData("Acme/App", "Acme_App")]
     [InlineData(@"Acme\App: ""Pro""", "Acme_App_ _Pro_")]
     [InlineData("Sample App", "Sample App")]
@@ -104,7 +104,7 @@ public sealed class SetupHostLogicTests
         choices.InstallFolder.ShouldBe(expected);
     }
 
-    [Theory]
+    [WindowsTheory]
     [InlineData("")]
     [InlineData("   ")]
     [InlineData(@"relative\App")]
@@ -129,7 +129,7 @@ public sealed class SetupHostLogicTests
         choices.InstallFolder.ShouldBe(@"C:\Program Files\OmniEurope\App");
     }
 
-    [Theory]
+    [WindowsTheory]
     [InlineData(@"C:\", false)]
     [InlineData(@"C:\.", false)]
     [InlineData(@"C:\..", false)]
@@ -146,7 +146,7 @@ public sealed class SetupHostLogicTests
     {
         InstallChoices.IsUsableInstallFolder(folder).ShouldBe(usable);
     }
-    [Fact]
+    [WindowsFact]
     public void Recorded_settings_override_the_defaults_and_missing_ones_are_kept()
     {
         SetupConfig config = Config();
@@ -250,7 +250,7 @@ public sealed class SetupHostLogicTests
         elevated.Language.ShouldBe("en");
     }
 
-    [Fact]
+    [WindowsFact]
     public void Formatted_arguments_split_back_into_the_same_arguments()
     {
         string[] arguments = ["/quiet", @"C:\a b\s.log", "INSTALLFOLDER=C:\\Program Files\\App\\", "SAY=\"hi\"", string.Empty, @"\\server\share"];

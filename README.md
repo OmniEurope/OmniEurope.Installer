@@ -161,8 +161,12 @@ A second job runs `tests/OmniEurope.Installer.IntegrationTests`: the setup execu
 throwaway fixture product (install, then uninstall leaving no file, folder, shortcut, entry or setting; update to a
 single entry; refused downgrade; running application closed; former setup entry removed; file held by another
 program giving `3010` without restart). These tests install on the machine:
-they refuse to run without `OE_INSTALLER_INTEGRATION=1` and administrator rights, and are meant for a disposable
-machine.
+they run only with `OE_INSTALLER_INTEGRATION=1` on Windows and fail without administrator rights, and are meant for a
+disposable machine. Without the opt-in, or on another platform, they are reported as skipped with that reason (never as
+passed).
+
+The package is Windows only (`msi.dll`, ACLs, Windows paths): on another platform the unit tests that need Windows are
+likewise reported as skipped, with the reason `Needs Windows`; the others still run.
 
 The standard-user scenario additionally requires the disposable CI runner: its elevated controller creates a
 temporary account in Users, runs install/update/uninstall with that account's profile, checks that its token is

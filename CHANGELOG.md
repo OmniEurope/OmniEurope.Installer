@@ -13,6 +13,11 @@ Notable changes to this project are documented here, following the Keep a Change
   the payload now carries before installing or repairing. The log viewer and the installed product are started
   through Explorer by its full path.
 
+### Fixed
+
+- The integration scenarios and the unit tests that need Windows are reported as skipped, with their reason, when run
+  without the `OE_INSTALLER_INTEGRATION=1` opt-in or on a platform other than Windows, instead of failing.
+
 ### Changed
 
 - **Breaking**: setup payload format `OESETUP2` (trailer with the MSI SHA-256, `SetupPayload.MsiSha256`);

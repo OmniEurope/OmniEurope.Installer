@@ -13,7 +13,7 @@ public sealed class ToolCliTests : IDisposable
 
     public void Dispose() => _temp.Dispose();
 
-    [Fact]
+    [WindowsFact]
     public void A_misspelled_license_option_is_refused_before_writing_a_setup()
     {
         string msi = BuildMsi();
@@ -27,7 +27,7 @@ public sealed class ToolCliTests : IDisposable
         File.Exists(output).ShouldBeFalse();
     }
 
-    [Fact]
+    [WindowsFact]
     public void Valid_msi_and_setup_commands_carry_the_requested_license()
     {
         string msi = BuildMsi();
@@ -47,7 +47,7 @@ public sealed class ToolCliTests : IDisposable
         File.ReadAllBytes(extracted).ShouldBe(File.ReadAllBytes(license));
     }
 
-    [Fact]
+    [WindowsFact]
     public void Setup_without_host_uses_the_host_bundled_next_to_the_tool()
     {
         File.Exists(Path.Combine(Path.GetDirectoryName(Tool)!, SetupHostLocator.BundledFileName)).ShouldBeTrue();
@@ -74,7 +74,7 @@ public sealed class ToolCliTests : IDisposable
         File.Exists(output).ShouldBeFalse();
     }
 
-    [Fact]
+    [WindowsFact]
     public void The_real_host_returns_1603_for_overflowing_payload_lengths_without_installing()
     {
         string damaged = _temp.Combine("damaged.exe");
@@ -93,7 +93,7 @@ public sealed class ToolCliTests : IDisposable
         ProcessRunner.Run(damaged, "/quiet").ExitCode.ShouldBe(1603);
     }
 
-    [Fact]
+    [WindowsFact]
     public void The_real_host_refuses_an_msi_that_differs_from_its_carried_hash()
     {
         string msi = BuildMsi();
@@ -117,7 +117,7 @@ public sealed class ToolCliTests : IDisposable
         log.ShouldContain("does not match");
     }
 
-    [Fact]
+    [WindowsFact]
     public void The_real_host_returns_1603_with_a_message_for_a_malformed_path_without_installing()
     {
         string msi = BuildMsi();

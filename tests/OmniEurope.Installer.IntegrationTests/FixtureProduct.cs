@@ -14,8 +14,8 @@ namespace OmniEurope.Installer.IntegrationTests;
 /// <summary>
 /// A throwaway product with its own UpgradeCode, folder, Start menu entry and settings key,
 /// built in versions 1.0.0 and 2.0.0 as real setup executables. The scenarios install it machine-wide
-/// or for the current user, so they run only elevated and on request (CI, or a disposable machine),
-/// and fail otherwise.
+/// or for the current user, so they run only elevated and on request (CI, or a disposable machine): without the
+/// opt-in they are skipped (<see cref="IntegrationFactAttribute"/>), opted in without administrator rights they fail.
 /// </summary>
 public sealed class FixtureProduct : IDisposable
 {
@@ -34,13 +34,17 @@ public sealed class FixtureProduct : IDisposable
     private static readonly Guid LegacyBundleCode = Guid.Parse("2E9A7C50-1B4D-4F83-96E2-7D0C5A3B8F14");
 
     private readonly TempFolder _temp = new();
+    private readonly bool _inert;
 
     public FixtureProduct()
     {
-        if (Environment.GetEnvironmentVariable(OptInVariable) != "1")
+        if (!IntegrationOptIn.IsEnabled)
         {
-            throw new InvalidOperationException(
-                $"These tests install a product machine-wide: set {OptInVariable}=1 on a disposable machine (CI, Windows Sandbox) to run them.");
+            // xunit builds the class fixture even when every scenario is skipped (see IntegrationFactAttribute):
+            // an inert fixture, which no scenario can reach, keeps those runs reported as skipped, not failed.
+            HostExecutable = SetupV1 = SetupV2 = MsiV1 = string.Empty;
+            _inert = true;
+            return;
         }
 
         using var identity = WindowsIdentity.GetCurrent();
@@ -149,7 +153,11 @@ public sealed class FixtureProduct : IDisposable
 
     public void Dispose()
     {
-        RemoveLeftovers();
+        if (!_inert)
+        {
+            RemoveLeftovers();
+        }
+
         _temp.Dispose();
     }
 

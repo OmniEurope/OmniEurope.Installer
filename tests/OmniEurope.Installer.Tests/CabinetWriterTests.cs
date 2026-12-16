@@ -5,7 +5,7 @@ namespace OmniEurope.Installer.Tests;
 
 public sealed class CabinetWriterTests
 {
-    [Fact]
+    [WindowsFact]
     public void Windows_expand_restores_every_file_byte_for_byte()
     {
         using var temp = new TempFolder();

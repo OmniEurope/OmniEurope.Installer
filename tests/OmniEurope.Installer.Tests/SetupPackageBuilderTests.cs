@@ -15,7 +15,7 @@ public sealed class SetupPackageBuilderTests : IDisposable
 
     public void Dispose() => _temp.Dispose();
 
-    [Fact]
+    [WindowsFact]
     public void The_setup_carries_the_msi_license_and_configuration_after_the_host()
     {
         (ProductDefinition definition, string msi) = BuildMsi();
@@ -41,7 +41,7 @@ public sealed class SetupPackageBuilderTests : IDisposable
         File.ReadAllText(extractedLicense).ShouldBe(@"{\rtf1 License}");
     }
 
-    [Fact]
+    [WindowsFact]
     public void The_setup_shows_the_icon_of_the_product()
     {
         (ProductDefinition definition, string msi) = BuildMsi();
@@ -57,7 +57,7 @@ public sealed class SetupPackageBuilderTests : IDisposable
         SetupPayload.Read(input).LicenseLength.ShouldBe(0);
     }
 
-    [Fact]
+    [WindowsFact]
     public void The_public_setup_builder_rejects_the_same_invalid_definition_as_json_without_writing_output()
     {
         (ProductDefinition valid, string msi) = BuildMsi();
@@ -78,7 +78,7 @@ public sealed class SetupPackageBuilderTests : IDisposable
         Directory.Exists(Path.GetDirectoryName(output)).ShouldBeFalse();
     }
 
-    [Fact]
+    [WindowsFact]
     public void An_msi_of_another_product_is_refused()
     {
         (ProductDefinition definition, string msi) = BuildMsi();
@@ -109,7 +109,7 @@ public sealed class SetupPackageBuilderTests : IDisposable
         Should.Throw<InvalidDataException>(() => SetupPayload.Read(input)).Message.ShouldContain("damaged");
     }
 
-    [Fact]
+    [WindowsFact]
     public void An_icon_source_without_icon_or_resources_and_a_missing_target_are_refused()
     {
         string text = _temp.WriteFile("notes.txt", "not an executable"u8.ToArray());
@@ -120,7 +120,7 @@ public sealed class SetupPackageBuilderTests : IDisposable
         Should.Throw<InvalidOperationException>(() => IconResources.Copy(IconSource, _temp.Combine("missing.exe"))).Message.ShouldContain("Cannot open");
     }
 
-    [Fact]
+    [WindowsFact]
     public void A_definition_without_a_setup_section_is_refused()
     {
         (ProductDefinition definition, string msi) = BuildMsi();
@@ -129,7 +129,7 @@ public sealed class SetupPackageBuilderTests : IDisposable
             .Message.ShouldContain("no 'setup' section");
     }
 
-    [Fact]
+    [WindowsFact]
     public void A_host_that_does_not_read_the_current_payload_format_is_refused_without_writing_output()
     {
         (ProductDefinition definition, string msi) = BuildMsi();

@@ -32,7 +32,7 @@ public sealed class SetupScenarioTests : IClassFixture<FixtureProduct>, IDisposa
         }
     }
 
-    [Fact]
+    [IntegrationFact]
     public void A_quiet_install_then_uninstall_leaves_nothing_behind()
     {
         _fixture.Run(_fixture.SetupV1).ExitCode.ShouldBe(Success);
@@ -54,7 +54,7 @@ public sealed class SetupScenarioTests : IClassFixture<FixtureProduct>, IDisposa
         FixtureProduct.RecordedInstallFolder().ShouldBeNull();
     }
 
-    [Fact]
+    [IntegrationFact]
     public void An_update_keeps_a_single_entry_and_an_older_version_is_refused()
     {
         _fixture.Run(_fixture.SetupV1).ExitCode.ShouldBe(Success);
@@ -71,7 +71,7 @@ public sealed class SetupScenarioTests : IClassFixture<FixtureProduct>, IDisposa
         FixtureProduct.Entries().ShouldHaveSingleItem().Version.ShouldBe("2.0.0");
     }
 
-    [Fact]
+    [IntegrationFact]
     public void The_running_application_is_closed_before_its_files_are_replaced()
     {
         _fixture.Run(_fixture.SetupV1).ExitCode.ShouldBe(Success);
@@ -93,7 +93,7 @@ public sealed class SetupScenarioTests : IClassFixture<FixtureProduct>, IDisposa
         }
     }
 
-    [Fact]
+    [IntegrationFact]
     public void The_entry_left_by_a_former_setup_is_removed_after_installing()
     {
         FixtureProduct.CreateLegacyEntry();
@@ -108,7 +108,7 @@ public sealed class SetupScenarioTests : IClassFixture<FixtureProduct>, IDisposa
         FixtureProduct.Entries().ShouldHaveSingleItem();
     }
 
-    [Fact]
+    [IntegrationFact]
     public void A_file_held_by_another_program_gives_3010_and_never_restarts_the_computer()
     {
         _fixture.Run(_fixture.SetupV1).ExitCode.ShouldBe(Success);
@@ -162,7 +162,7 @@ public sealed class SetupScenarioTests : IClassFixture<FixtureProduct>, IDisposa
         ? [folder, .. Directory.EnumerateFileSystemEntries(folder, "*", SearchOption.AllDirectories)]
         : [];
 
-    [Fact]
+    [IntegrationFact]
     public void A_per_user_install_lands_in_the_user_profile_and_its_uninstall_leaves_nothing()
     {
         _fixture.Run(_fixture.SetupV1, "/peruser").ExitCode.ShouldBe(Success);
@@ -185,7 +185,7 @@ public sealed class SetupScenarioTests : IClassFixture<FixtureProduct>, IDisposa
         FixtureProduct.RecordedInstallFolder(perUser: true).ShouldBeNull();
     }
 
-    [Fact]
+    [IntegrationFact]
     public void An_update_keeps_the_context_of_the_installed_product()
     {
         _fixture.Run(_fixture.SetupV1, "/peruser").ExitCode.ShouldBe(Success);
@@ -200,7 +200,7 @@ public sealed class SetupScenarioTests : IClassFixture<FixtureProduct>, IDisposa
         Directory.Exists(FixtureProduct.InstallFolder).ShouldBeFalse();
     }
 
-    [Fact]
+    [IntegrationFact]
     public void A_real_standard_user_installs_updates_and_uninstalls_without_administrator_membership()
     {
         (int code, string output) = ProcessRunner.Run("pwsh", "-NoProfile", "-File",
@@ -214,7 +214,7 @@ public sealed class SetupScenarioTests : IClassFixture<FixtureProduct>, IDisposa
         FixtureProduct.RecordedInstallFolder().ShouldBeNull();
     }
 
-    [Fact]
+    [IntegrationFact]
     public void The_msi_alone_installs_per_machine_as_a_group_policy_assignment_does()
     {
         string log = Path.Combine(Path.GetTempPath(), $"oe-fixture-msi-{Guid.NewGuid():N}.log");
