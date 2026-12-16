@@ -123,8 +123,18 @@ internal static partial class ProductDefinitionValidator
         return items.Where(item => item is not null);
     }
 
+    // The package is for Windows whichever system builds it, so the Windows rules are applied here and not those of the
+    // build machine (Path.IsPathRooted and Path.GetInvalidFileNameChars follow the host: on Linux "C:\App.exe" is not
+    // rooted and ':' is a valid file name character).
     private static bool IsRelativeFile(string path) =>
-        !string.IsNullOrWhiteSpace(path) && !Path.IsPathRooted(path) && !path.Split('\\', '/').Contains("..");
+        !string.IsNullOrWhiteSpace(path)
+        && path[0] is not ('\\' or '/')
+        && !(path.Length >= 2 && char.IsAsciiLetter(path[0]) && path[1] == ':')
+        && !path.Split('\\', '/').Contains("..");
+
+    /// <summary>The characters Windows refuses in a file or folder name: the control characters and <c>" &lt; &gt; | : * ? \ /</c>.</summary>
+    private static bool HasWindowsInvalidCharacter(string name) =>
+        name.Any(character => character < ' ' || character is '"' or '<' or '>' or '|' or ':' or '*' or '?' or '\\' or '/');
 
     private const int MaxFileNameLength = 100;
 
@@ -145,7 +155,7 @@ internal static partial class ProductDefinitionValidator
             return false;
         }
 
-        if (name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || name[^1] is '.' or ' ' || name[0] == ' ')
+        if (HasWindowsInvalidCharacter(name) || name[^1] is '.' or ' ' || name[0] == ' ')
         {
             return false;
         }
