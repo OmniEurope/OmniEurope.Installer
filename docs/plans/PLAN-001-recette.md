@@ -72,3 +72,7 @@
 - [!] R-20 Automatic update (PLAN-004 lot 5): needs a publication place for the signed manifest and the MSI.
 - [!] R-21 Adoption by the other desktop applications (PLAN-004 lot 6): work in their repositories.
 - [!] R-22 Code signing (PLAN-004 lot 7): deferred until a certificate is wanted.
+
+### Request of 2026-12-16
+
+- [ ] R-23 Build the MSI on Linux (owner request 2026-12-16): today the MSI is written through msi.dll (Windows only, SupportedOSPlatform windows), so the installers of consuming applications can only be produced on a Windows agent. Write the MSI database in managed .NET (compound file + MSI tables, no msi.dll) so oe-installer msi runs on Linux, with byte-level validation against the msi.dll output (msiinfo/msitools or Windows validation) and an install test on Windows.
