@@ -17,6 +17,8 @@ Notable changes to this project are documented here, following the Keep a Change
 
 - The integration scenarios and the unit tests that need Windows are reported as skipped, with their reason, when run
   without the `OE_INSTALLER_INTEGRATION=1` opt-in or on a platform other than Windows, instead of failing.
+- The product definition is validated with the Windows file name and path rules whichever system runs the build: on Linux and
+  macOS a folder named `Omni:Europe` or a main executable `C:\App.exe` was accepted (the host's rules were used).
 
 ### Changed
 
@@ -40,6 +42,8 @@ Notable changes to this project are documented here, following the Keep a Change
 
 ### Added
 
+- Groundwork for building an MSI without `msi.dll` (not yet used by `oe-installer`): a managed writer of the compound
+  file container an MSI database is stored in, read back by Windows structured storage in its tests.
 - CI installs each variant of the packed `oe-installer` tool (.NET 10 and .NET 11) and builds an MSI and a setup with
   it (`.github/scripts/test-tool.ps1`).
 - The publication workflow refuses a release tag that is not a bare version and a release commit that is not on

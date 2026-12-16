@@ -93,7 +93,9 @@ public sealed class ProductDefinitionTests
         LoadInvalid(json).ShouldContain("'Settings' records setup.settingsKey under CurrentUser; use Installation");
     }
 
-    [WindowsTheory]
+    // Platform independent: the package is for Windows whichever system builds it, so the Windows file name and path
+    // rules are applied on Linux and macOS as well (Path.GetInvalidFileNameChars and Path.IsPathRooted are not).
+    [Theory]
     [InlineData("\"mainExecutable\": \"App.exe\"", "\"mainExecutable\": \"..\\\\App.exe\"", "mainExecutable")]
     [InlineData("\"mainExecutable\": \"App.exe\"", "\"mainExecutable\": \"C:\\\\App.exe\"", "mainExecutable")]
     [InlineData("\"installDirectory\": [\"OmniEurope\", \"App\"]", "\"installDirectory\": []", "at least one folder")]
@@ -104,6 +106,16 @@ public sealed class ProductDefinitionTests
     [InlineData("\"installDirectory\": [\"OmniEurope\", \"App\"]", "\"installDirectory\": [\"OmniEurope\", \"App.\"]", "invalid folder name")]
     [InlineData("\"installDirectory\": [\"OmniEurope\", \"App\"]", "\"installDirectory\": [\"OmniEurope\", \"nul.txt\"]", "invalid folder name")]
     [InlineData("\"installDirectory\": [\"OmniEurope\", \"App\"]", "\"installDirectory\": [\"OmniEurope\", \"COM¹\"]", "invalid folder name")]
+    [InlineData("\"mainExecutable\": \"App.exe\"", "\"mainExecutable\": \"\\\\App.exe\"", "mainExecutable")]
+    [InlineData("\"mainExecutable\": \"App.exe\"", "\"mainExecutable\": \"C:App.exe\"", "mainExecutable")]
+    [InlineData("\"mainExecutable\": \"App.exe\"", "\"mainExecutable\": \"/App.exe\"", "mainExecutable")]
+    [InlineData("\"installDirectory\": [\"OmniEurope\", \"App\"]", "\"installDirectory\": [\"OmniEurope\", \"A*B\"]", "invalid folder name")]
+    [InlineData("\"installDirectory\": [\"OmniEurope\", \"App\"]", "\"installDirectory\": [\"OmniEurope\", \"A?B\"]", "invalid folder name")]
+    [InlineData("\"installDirectory\": [\"OmniEurope\", \"App\"]", "\"installDirectory\": [\"OmniEurope\", \"A\\\"B\"]", "invalid folder name")]
+    [InlineData("\"installDirectory\": [\"OmniEurope\", \"App\"]", "\"installDirectory\": [\"OmniEurope\", \"A<B\"]", "invalid folder name")]
+    [InlineData("\"installDirectory\": [\"OmniEurope\", \"App\"]", "\"installDirectory\": [\"OmniEurope\", \"A|B\"]", "invalid folder name")]
+    [InlineData("\"installDirectory\": [\"OmniEurope\", \"App\"]", "\"installDirectory\": [\"OmniEurope\", \"A\\tB\"]", "invalid folder name")]
+    [InlineData("\"installDirectory\": [\"OmniEurope\", \"App\"]", "\"installDirectory\": [\"OmniEurope\", \"A\\\\B\"]", "invalid folder name")]
     [InlineData("\"id\": \"Settings\"", "\"id\": \"9 settings\"", "not a valid identifier")]
     public void A_path_folder_or_identifier_that_would_break_the_package_is_refused(string field, string replacement, string expected)
     {
