@@ -76,3 +76,4 @@
 ### Request of 2026-12-16
 
 - [ ] R-23 Build the MSI on Linux (owner request 2026-12-16): today the MSI is written through msi.dll (Windows only, SupportedOSPlatform windows), so the installers of consuming applications can only be produced on a Windows agent. Write the MSI database in managed .NET (compound file + MSI tables, no msi.dll) so oe-installer msi runs on Linux, with byte-level validation against the msi.dll output (msiinfo/msitools or Windows validation) and an install test on Windows.
+- [ ] D16-27 CI de la plateforme de deploiement oe-installer-ci 5349 (Linux) : OmniEurope.Installer.IntegrationTests 9/9 en echec : cause (Linux ou vrai defaut) et correction. Lot wt/in1k.
