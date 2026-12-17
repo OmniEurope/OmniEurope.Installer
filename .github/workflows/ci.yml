@@ -14,6 +14,10 @@ jobs:
     # Windows only: the MSI is written and read through msi.dll, and the tests extract it with msiexec.
     runs-on: windows-2025
     timeout-minutes: 20
+    env:
+      # The unit tests target .NET 10 and .NET 11 here: the .NET 10 runtime is installed below. A machine without it (a
+      # pipeline agent with the SDK of global.json alone) tests .NET 11 only; here it must never happen silently.
+      TestNet10: "true"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
