@@ -37,7 +37,7 @@ internal sealed class ProductRows
 
     public List<string> ComponentIds { get; } = [];
 
-    public void WriteProperties(MsiDatabase database, string productCode, string version)
+    public void WriteProperties(IMsiDatabaseWriter database, string productCode, string version)
     {
         var secure = new List<string> { UpgradeDetected, DowngradeDetected, DirectoryLayout.InstallFolder };
         secure.AddRange(_definition.Properties.Keys);
@@ -67,7 +67,7 @@ internal sealed class ProductRows
         // property stays unset unless the command line sets it, which is what an unchecked option means.
         properties.AddRange(_definition.Properties.Where(pair => pair.Value.Length > 0).Select(pair => (pair.Key, pair.Value)));
 
-        using MsiStatement insert = database.Prepare(MsiSchema.InsertStatement("Property", "Property", "Value"));
+        using IMsiInsert insert = database.Prepare(MsiSchema.InsertStatement("Property", "Property", "Value"));
         foreach ((string name, string value) in properties)
         {
             insert.Execute(name, value);
@@ -75,10 +75,10 @@ internal sealed class ProductRows
     }
 
     /// <summary>Major upgrade: replace any older or equal version, refuse to install over a newer one.</summary>
-    public void WriteUpgrade(MsiDatabase database, string version)
+    public void WriteUpgrade(IMsiDatabaseWriter database, string version)
     {
         string upgradeCode = MsiNames.Format(_definition.UpgradeCode);
-        using (MsiStatement insert = database.Prepare(MsiSchema.InsertStatement("Upgrade", "UpgradeCode", "VersionMin", "VersionMax", "Language", "Attributes", "Remove", "ActionProperty")))
+        using (IMsiInsert insert = database.Prepare(MsiSchema.InsertStatement("Upgrade", "UpgradeCode", "VersionMin", "VersionMax", "Language", "Attributes", "Remove", "ActionProperty")))
         {
             insert.Execute(upgradeCode, null, version, null, UpgradeMigrateFeatures | UpgradeVersionMaxInclusive, null, UpgradeDetected);
             insert.Execute(upgradeCode, version, null, null, UpgradeOnlyDetect, null, DowngradeDetected);
@@ -88,17 +88,17 @@ internal sealed class ProductRows
             $"Installed OR NOT {DowngradeDetected}", _definition.DowngradeErrorMessage);
     }
 
-    public void WriteIcon(MsiDatabase database, string mainExecutablePath)
+    public void WriteIcon(IMsiDatabaseWriter database, string mainExecutablePath)
     {
         database.Execute(MsiSchema.InsertStatement("Icon", "Name", "Data"), _iconName, new MsiStream(mainExecutablePath));
     }
 
-    public void WriteShortcuts(MsiDatabase database, DirectoryLayout directories)
+    public void WriteShortcuts(IMsiDatabaseWriter database, DirectoryLayout directories)
     {
         string target = $"[{DirectoryLayout.InstallFolder}]{_definition.MainExecutable.Replace('/', '\\')}";
-        using MsiStatement shortcuts = database.Prepare(MsiSchema.InsertStatement("Shortcut",
+        using IMsiInsert shortcuts = database.Prepare(MsiSchema.InsertStatement("Shortcut",
             "Shortcut", "Directory_", "Name", "Component_", "Target", "Description", "Icon_", "IconIndex", "WkDir"));
-        using MsiStatement removals = database.Prepare(MsiSchema.InsertStatement("RemoveFile", "FileKey", "Component_", "FileName", "DirProperty", "InstallMode"));
+        using IMsiInsert removals = database.Prepare(MsiSchema.InsertStatement("RemoveFile", "FileKey", "Component_", "FileName", "DirProperty", "InstallMode"));
         foreach (ShortcutDefinition shortcut in _definition.Shortcuts)
         {
             string directory = directories.ForShortcut(shortcut);
@@ -116,7 +116,7 @@ internal sealed class ProductRows
         }
     }
 
-    public void WriteRegistry(MsiDatabase database)
+    public void WriteRegistry(IMsiDatabaseWriter database)
     {
         foreach (RegistryComponentDefinition component in _definition.RegistryComponents)
         {
@@ -137,11 +137,11 @@ internal sealed class ProductRows
         }
     }
 
-    public void WriteFeature(MsiDatabase database)
+    public void WriteFeature(IMsiDatabaseWriter database)
     {
         database.Execute(MsiSchema.InsertStatement("Feature", "Feature", "Title", "Display", "Level", "Directory_", "Attributes"),
             FeatureName, _definition.Name, 1, 1, DirectoryLayout.InstallFolder, 0);
-        using MsiStatement insert = database.Prepare(MsiSchema.InsertStatement("FeatureComponents", "Feature_", "Component_"));
+        using IMsiInsert insert = database.Prepare(MsiSchema.InsertStatement("FeatureComponents", "Feature_", "Component_"));
         foreach (string component in ComponentIds)
         {
             insert.Execute(FeatureName, component);
@@ -149,20 +149,20 @@ internal sealed class ProductRows
     }
 
     /// <summary>A component holding one installed file, keyed by that file.</summary>
-    public void WriteFileComponent(MsiStatement insert, string componentId, string relativePath, string directory, string fileId)
+    public void WriteFileComponent(IMsiInsert insert, string componentId, string relativePath, string directory, string fileId)
     {
         insert.Execute(componentId, MsiNames.StableGuid(_definition.UpgradeCode, "file:" + relativePath), directory, Component64Bit, null, fileId);
         ComponentIds.Add(componentId);
     }
 
-    private void WriteComponent(MsiDatabase database, string id, string directory, string? condition, string registryKeyPath)
+    private void WriteComponent(IMsiDatabaseWriter database, string id, string directory, string? condition, string registryKeyPath)
     {
         database.Execute(MsiSchema.InsertStatement("Component", "Component", "ComponentId", "Directory_", "Attributes", "Condition", "KeyPath"),
             id, MsiNames.StableGuid(_definition.UpgradeCode, "component:" + id), directory, Component64Bit | ComponentRegistryKeyPath, condition, registryKeyPath);
         ComponentIds.Add(id);
     }
 
-    private static void WriteRegistryValue(MsiDatabase database, string id, int root, string key, string? name, string value, string component)
+    private static void WriteRegistryValue(IMsiDatabaseWriter database, string id, int root, string key, string? name, string value, string component)
     {
         database.Execute(MsiSchema.InsertStatement("Registry", "Registry", "Root", "Key", "Name", "Value", "Component_"),
             id, root, key, name, value, component);

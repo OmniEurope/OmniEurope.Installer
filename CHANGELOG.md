@@ -47,6 +47,12 @@ Notable changes to this project are documented here, following the Keep a Change
 - Groundwork, same purpose: a managed writer of the MSI database image (string pool, table streams, binary values,
   summary information) fed the same statements as the `msi.dll` writer; `msi.dll` reads its output back like its own
   in the tests.
+- `MsiBuildRequest.DatabaseEngine` (`Automatic`, `WindowsInstaller`, `Managed`): `MsiPackageBuilder` writes the
+  database through `msi.dll` on Windows (unchanged default, `oe-installer` included) and through the managed writer on
+  other platforms, so `oe-installer msi` now produces an MSI on Linux; the published paths use `\` on every build
+  machine, so a Linux build keeps the file identifiers and component GUIDs of a Windows build. On Windows, the same product built both ways
+  reads the same through `msi.dll` (every table, binary value and summary property) and through an independent
+  decoder. Not yet done: an install test of a managed-built package on Windows.
 - CI installs each variant of the packed `oe-installer` tool (.NET 10 and .NET 11) and builds an MSI and a setup with
   it (`.github/scripts/test-tool.ps1`).
 - The publication workflow refuses a release tag that is not a bare version and a release commit that is not on

@@ -7,7 +7,7 @@ namespace OmniEurope.Installer.Tests;
 
 public sealed class MsiPackageBuilderTests : IDisposable
 {
-    private static readonly Guid UpgradeCode = Guid.Parse("6D1C2B6E-4F0A-4C47-9C4E-0E0F3C2D1A55");
+    internal static readonly Guid UpgradeCode = Guid.Parse("6D1C2B6E-4F0A-4C47-9C4E-0E0F3C2D1A55");
 
     private readonly TempFolder _temp = new();
     private readonly string _source;
@@ -16,13 +16,14 @@ public sealed class MsiPackageBuilderTests : IDisposable
     {
         _source = _temp.Combine("publish");
         Directory.CreateDirectory(_source);
-        File.Copy(Path.Combine(Environment.SystemDirectory, "expand.exe"), Path.Combine(_source, "Sample.exe"));
-        _temp.WriteFile(@"publish\readme.txt", "read me"u8.ToArray());
-        _temp.WriteFile(@"publish\wwwroot\css\app.css", "body { color: red; }"u8.ToArray());
+        // A real PE file with a version resource on every platform: this test assembly.
+        File.Copy(typeof(MsiPackageBuilderTests).Assembly.Location, Path.Combine(_source, "Sample.exe"));
+        _temp.WriteFile(Path.Combine("publish", "readme.txt"), "read me"u8.ToArray());
+        _temp.WriteFile(Path.Combine("publish", "wwwroot", "css", "app.css"), "body { color: red; }"u8.ToArray());
         byte[] satellite = new byte[100_000];
         new Random(3).NextBytes(satellite);
-        _temp.WriteFile(@"publish\fr\Sample.resources.dll", satellite);
-        _temp.WriteFile(@"publish\old.msi", "excluded"u8.ToArray());
+        _temp.WriteFile(Path.Combine("publish", "fr", "Sample.resources.dll"), satellite);
+        _temp.WriteFile(Path.Combine("publish", "old.msi"), "excluded"u8.ToArray());
     }
 
     public void Dispose() => _temp.Dispose();
@@ -101,7 +102,7 @@ public sealed class MsiPackageBuilderTests : IDisposable
         first.ProductCode.ShouldNotBe(second.ProductCode);
     }
 
-    [WindowsTheory]
+    [Theory]
     [InlineData("1.2")]
     [InlineData("256.0.0")]
     [InlineData("1.0.65536")]
@@ -134,7 +135,7 @@ public sealed class MsiPackageBuilderTests : IDisposable
         database.Query("SELECT `Directory` FROM `Directory` WHERE `Directory_Parent` = ?", "ProgramMenuFolder").ShouldHaveSingleItem();
     }
 
-    [WindowsFact]
+    [Fact]
     public void An_unknown_registry_root_is_refused_rather_than_mapped_to_a_hive()
     {
         ProductDefinition definition = Definition() with
@@ -146,7 +147,7 @@ public sealed class MsiPackageBuilderTests : IDisposable
             .Message.ShouldContain("unknown root");
     }
 
-    [WindowsFact]
+    [Fact]
     public void The_public_builder_rejects_the_same_invalid_definition_as_json_without_writing_output()
     {
         ProductDefinition definition = Definition() with { InstallDirectory = [] };
@@ -166,7 +167,7 @@ public sealed class MsiPackageBuilderTests : IDisposable
         Directory.Exists(Path.GetDirectoryName(output)).ShouldBeFalse();
     }
 
-    [WindowsFact]
+    [Fact]
     public void A_missing_or_empty_published_folder_is_refused()
     {
         string empty = _temp.Combine("empty");
@@ -177,7 +178,7 @@ public sealed class MsiPackageBuilderTests : IDisposable
             .Message.ShouldContain("No file to install");
     }
 
-    [WindowsFact]
+    [Fact]
     public void A_missing_main_executable_is_refused()
     {
         File.Delete(Path.Combine(_source, "Sample.exe"));
@@ -185,7 +186,7 @@ public sealed class MsiPackageBuilderTests : IDisposable
         Should.Throw<FileNotFoundException>(() => Build("1.0.0")).Message.ShouldContain("Sample.exe");
     }
 
-    [WindowsTheory]
+    [Theory]
     [InlineData("Ελληνικά")]
     [InlineData("日本語")]
     [InlineData("App €Ł")]
@@ -249,7 +250,7 @@ public sealed class MsiPackageBuilderTests : IDisposable
         database.Query("SELECT `FileName` FROM `File`").Select(row => row[0]!.Split('|')[^1]).ShouldContain("Café.txt");
     }
 
-    [WindowsTheory]
+    [Theory]
     [InlineData("CON")]
     [InlineData("nul.txt")]
     [InlineData("COM1")]
@@ -272,7 +273,7 @@ public sealed class MsiPackageBuilderTests : IDisposable
             .Message.ShouldContain("invalid folder name");
     }
 
-    [WindowsFact]
+    [Fact]
     public void A_shortcut_name_longer_than_a_reasonable_file_name_is_refused()
     {
         ProductDefinition definition = Definition() with { Shortcuts = [Definition().Shortcuts[0] with { Name = new string('a', 101) }] };
@@ -293,7 +294,7 @@ public sealed class MsiPackageBuilderTests : IDisposable
     private static string? Property(MsiDatabase database, string name) =>
         database.Query("SELECT `Value` FROM `Property` WHERE `Property` = ?", name).ShouldHaveSingleItem()[0];
 
-    private static ProductDefinition Definition() => new()
+    internal static ProductDefinition Definition() => new()
     {
         Name = "App",
         Manufacturer = "OmniEurope",

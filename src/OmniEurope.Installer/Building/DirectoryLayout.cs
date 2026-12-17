@@ -40,7 +40,7 @@ internal sealed class DirectoryLayout
         _sourceDirectories[string.Empty] = InstallFolder;
     }
 
-    /// <summary>The directory id of a folder relative to the published folder, created on first use.</summary>
+    /// <summary>The directory id of a folder relative to the published folder ('\' separators), created on first use.</summary>
     public string ForSourceDirectory(string relativeDirectory)
     {
         if (_sourceDirectories.TryGetValue(relativeDirectory, out string? id))
@@ -48,9 +48,9 @@ internal sealed class DirectoryLayout
             return id;
         }
 
-        string parent = ForSourceDirectory(Path.GetDirectoryName(relativeDirectory) ?? string.Empty);
+        string parent = ForSourceDirectory(SourceTree.ParentOf(relativeDirectory));
         id = MsiNames.Identifier('d', "source:" + relativeDirectory);
-        Add(id, parent, Path.GetFileName(relativeDirectory));
+        Add(id, parent, SourceTree.NameOf(relativeDirectory));
         _sourceDirectories[relativeDirectory] = id;
         return id;
     }
@@ -90,9 +90,9 @@ internal sealed class DirectoryLayout
         return names;
     }
 
-    public void Write(MsiDatabase database)
+    public void Write(IMsiDatabaseWriter database)
     {
-        using MsiStatement insert = database.Prepare(MsiSchema.InsertStatement("Directory", "Directory", "Directory_Parent", "DefaultDir"));
+        using IMsiInsert insert = database.Prepare(MsiSchema.InsertStatement("Directory", "Directory", "Directory_Parent", "DefaultDir"));
         foreach ((string id, string? parent, string defaultDir) in _rows)
         {
             insert.Execute(id, parent, defaultDir);

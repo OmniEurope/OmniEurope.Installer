@@ -6,9 +6,40 @@ namespace OmniEurope.Installer.Tests;
 public sealed class CabinetWriterTests
 {
     [WindowsFact]
-    public void Windows_expand_restores_every_file_byte_for_byte()
+    public void Windows_expand_restores_every_file_byte_for_byte_like_the_managed_reader()
     {
         using var temp = new TempFolder();
+        (Dictionary<string, byte[]> contents, string cabinet) = WriteSample(temp);
+
+        string output = temp.Combine("out");
+        Directory.CreateDirectory(output);
+        (int exitCode, string log) = ProcessRunner.Run("expand.exe", cabinet, "-F:*", output);
+        exitCode.ShouldBe(0, log);
+        IReadOnlyDictionary<string, byte[]> managed = CabinetReader.Extract(File.ReadAllBytes(cabinet));
+        foreach ((string name, byte[] expected) in contents)
+        {
+            File.ReadAllBytes(Path.Combine(output, name)).ShouldBe(expected, $"{name} differs after extraction");
+            managed[name].ShouldBe(expected, $"{name} differs in the managed reader");
+        }
+    }
+
+    [Fact]
+    public void The_managed_reader_restores_every_file_byte_for_byte_on_every_platform()
+    {
+        using var temp = new TempFolder();
+        (Dictionary<string, byte[]> contents, string cabinet) = WriteSample(temp);
+
+        IReadOnlyDictionary<string, byte[]> files = CabinetReader.Extract(File.ReadAllBytes(cabinet));
+
+        files.Keys.ShouldBe(contents.Keys, ignoreOrder: true);
+        foreach ((string name, byte[] expected) in contents)
+        {
+            files[name].ShouldBe(expected, name);
+        }
+    }
+
+    private static (Dictionary<string, byte[]> Contents, string Cabinet) WriteSample(TempFolder temp)
+    {
         var random = new Random(42);
         byte[] incompressible = new byte[CabinetWriter.BlockSize * 3 + 17];
         random.NextBytes(incompressible);
@@ -24,15 +55,7 @@ public sealed class CabinetWriterTests
         string cabinet = temp.Combine("test.cab");
 
         CabinetWriter.Write(cabinet, entries);
-
-        string output = temp.Combine("out");
-        Directory.CreateDirectory(output);
-        (int exitCode, string log) = ProcessRunner.Run("expand.exe", cabinet, "-F:*", output);
-        exitCode.ShouldBe(0, log);
-        foreach ((string name, byte[] expected) in contents)
-        {
-            File.ReadAllBytes(Path.Combine(output, name)).ShouldBe(expected, $"{name} differs after extraction");
-        }
+        return (contents, cabinet);
     }
 
     [Fact]

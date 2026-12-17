@@ -11,7 +11,9 @@ application folder and a short JSON product description. Licensed under EUPL-1.2
   file, Start menu and desktop shortcuts, registry values, an Add/Remove Programs entry with the product icon, and
   major upgrades (one entry per product, an older version is refused, the same version can be reinstalled). The MSI
   database is written
-  through the Windows Installer API (`msi.dll`); the files are stored in a cabinet embedded in the MSI.
+  through the Windows Installer API (`msi.dll`) on Windows and by a managed writer on other platforms
+  (`MsiBuildRequest.DatabaseEngine` chooses explicitly; packages from the managed writer are not yet install-tested);
+  the files are stored in a cabinet embedded in the MSI.
 - **A setup executable** that carries the MSI: a French and English wizard (language, "for me only" or "for all
   users", license, install folder, options, then update, repair or uninstall), closing of the running application before its files are replaced, and
   a quiet mode for scripted deployment.
