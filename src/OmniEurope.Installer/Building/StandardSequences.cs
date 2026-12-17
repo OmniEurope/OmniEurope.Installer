@@ -44,7 +44,7 @@ internal static class StandardSequences
         ("InstallFinalize", 6600),
     ];
 
-    public static void Write(MsiDatabase database)
+    public static void Write(IMsiDatabaseWriter database)
     {
         Write(database, "InstallExecuteSequence", InstallExecute);
         Write(database, "InstallUISequence", InstallUi);
@@ -53,9 +53,9 @@ internal static class StandardSequences
         Write(database, "AdvtExecuteSequence", AdvertiseExecute);
     }
 
-    private static void Write(MsiDatabase database, string table, (string Action, int Sequence)[] actions)
+    private static void Write(IMsiDatabaseWriter database, string table, (string Action, int Sequence)[] actions)
     {
-        using MsiStatement insert = database.Prepare(MsiSchema.InsertStatement(table, "Action", "Condition", "Sequence"));
+        using IMsiInsert insert = database.Prepare(MsiSchema.InsertStatement(table, "Action", "Condition", "Sequence"));
         foreach ((string action, int sequence) in actions)
         {
             insert.Execute(action, null, sequence);

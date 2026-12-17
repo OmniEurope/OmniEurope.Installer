@@ -6,7 +6,7 @@ namespace OmniEurope.Installer.Msi;
 /// An MSI database opened through msi.dll. Values bound to SQL parameters are <see cref="string"/>,
 /// <see cref="int"/>, <see cref="MsiStream"/> or <c>null</c> (SQL NULL).
 /// </summary>
-internal sealed class MsiDatabase : IDisposable
+internal sealed class MsiDatabase : IMsiDatabaseWriter
 {
     private uint _handle;
 
@@ -126,6 +126,10 @@ internal sealed class MsiDatabase : IDisposable
     {
         MsiException.ThrowOnError(MsiNative.MsiDatabaseCommit(Handle), "Committing the database");
     }
+
+    IMsiInsert IMsiDatabaseWriter.Prepare(string sql) => Prepare(sql);
+
+    void IMsiDatabaseWriter.Save() => Commit();
 
     public void Dispose()
     {

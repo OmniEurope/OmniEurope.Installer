@@ -110,10 +110,10 @@ public sealed class ManagedMsiDatabaseWindowsTests : IDisposable
 
     private static MsiStorageDecoder Decode(string path) => new(WindowsStorage.Read(path).Streams);
 
-    private static List<string> Sorted(IEnumerable<string?[]> rows) =>
+    internal static List<string> Sorted(IEnumerable<string?[]> rows) =>
         [.. rows.Select(row => string.Join("\u0001", row.Select(value => value ?? "<null>"))).Order(StringComparer.Ordinal)];
 
-    private static List<string> Rows(DecodedTable table) =>
+    internal static List<string> Rows(DecodedTable table) =>
         [.. table.Rows.Select(row => string.Join("\u0001", row.Select(value => value is null ? "<null>" : $"{value.GetType().Name}:{value}"))).Order(StringComparer.Ordinal)];
 
     private void BuildBoth()
