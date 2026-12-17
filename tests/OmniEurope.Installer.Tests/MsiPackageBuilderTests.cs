@@ -79,9 +79,47 @@ public sealed class MsiPackageBuilderTests : IDisposable
         string target = _temp.Combine("admin");
         string log = _temp.Combine("admin.log");
 
-        (int exitCode, _) = ProcessRunner.Run("msiexec.exe", "/a", result.OutputPath, "/qn", $"TARGETDIR={target}", "/l*v", log);
+        int exitCode = AdministrativeInstall.RunMsiexec(result.OutputPath, target, log);
 
-        exitCode.ShouldBe(0, File.Exists(log) ? File.ReadAllText(log) : "no msiexec log");
+        string logText = File.Exists(log) ? File.ReadAllText(log) : "no msiexec log";
+        if (exitCode == AdministrativeInstall.ErrorInstallServiceFailure && logText.Contains(AdministrativeInstall.ServiceUnreachable, StringComparison.Ordinal))
+        {
+            // Only this precondition, read from the log, skips: the account cannot reach the Windows Installer service
+            // (a virtual service account, see AdministrativeInstall). Registered in docs/tests/disabled-tests.md; the
+            // next test proves the same image without the service on every Windows account.
+            Assert.Skip($"The Windows Installer service is not reachable from {Environment.UserDomainName}\\{Environment.UserName} "
+                + "(msiexec 1601, 'Failed to connect to server'): the image is proved by "
+                + nameof(The_administrative_image_laid_without_the_installer_service_holds_every_file_unchanged) + ".");
+        }
+
+        exitCode.ShouldBe(0, logText);
+        ShouldHoldEveryPublishedFile(target, result.FileCount);
+
+        // The service-free layout is checked against the real one: same files at the same places, same bytes.
+        string laid = _temp.Combine("laid");
+        AdministrativeInstall.Lay(result.OutputPath, laid, _temp.Combine("cabinets"));
+        Relative(laid).ShouldBe(Relative(target), ignoreOrder: true);
+        foreach (string relative in Relative(target))
+        {
+            File.ReadAllBytes(Path.Combine(laid, relative)).ShouldBe(File.ReadAllBytes(Path.Combine(target, relative)), relative);
+        }
+    }
+
+    [WindowsFact]
+    public void The_administrative_image_laid_without_the_installer_service_holds_every_file_unchanged()
+    {
+        // msi.dll reads the tables, expand.exe the cabinet: no Windows Installer service, so it runs under any account.
+        MsiBuildResult result = Build("1.2.3");
+        string target = _temp.Combine("laid");
+
+        IReadOnlyDictionary<string, string> written = AdministrativeInstall.Lay(result.OutputPath, target, _temp.Combine("cabinets"));
+
+        written.Count.ShouldBe(result.FileCount);
+        ShouldHoldEveryPublishedFile(target, result.FileCount);
+    }
+
+    private void ShouldHoldEveryPublishedFile(string target, int fileCount)
+    {
         string installRoot = Path.GetDirectoryName(Directory.GetFiles(target, "Sample.exe", SearchOption.AllDirectories).ShouldHaveSingleItem())!;
         installRoot.ShouldEndWith(@"OmniEurope\App");
         foreach (string relative in new[] { "Sample.exe", "readme.txt", @"wwwroot\css\app.css", @"fr\Sample.resources.dll" })
@@ -90,7 +128,12 @@ public sealed class MsiPackageBuilderTests : IDisposable
         }
 
         File.Exists(Path.Combine(installRoot, "old.msi")).ShouldBeFalse();
+        Directory.GetFiles(installRoot, "*", SearchOption.AllDirectories).Length.ShouldBe(fileCount);
     }
+
+    private static string[] Relative(string root) =>
+        [.. Directory.GetFiles(root, "*", SearchOption.AllDirectories).Where(path => !path.EndsWith(".msi", StringComparison.OrdinalIgnoreCase))
+            .Select(path => Path.GetRelativePath(root, path))];
 
     [WindowsFact]
     public void Component_guids_do_not_change_between_versions()
