@@ -1,8 +1,15 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <!-- Both runtimes the packages support: every test runs on .NET 10 and on .NET 11. -->
+    <!-- Both runtimes the packages support: every test runs on .NET 10 and on .NET 11 wherever the .NET 10 runtime is
+         installed next to the dotnet that builds (the CI installs it, see the TestNet10 environment variable of
+         ci.yml). A machine with the .NET 11 SDK of global.json alone (a pipeline agent) tests .NET 11 only, instead of
+         failing every .NET 10 run on a missing runtime. TestNet10=true or false overrides the detection. -->
     <TargetFramework></TargetFramework>
-    <TargetFrameworks>net10.0-windows;net11.0-windows</TargetFrameworks>
+    <DotnetSharedRuntimes Condition="'$(DOTNET_HOST_PATH)' != ''">$([System.IO.Path]::GetDirectoryName('$(DOTNET_HOST_PATH)'))/shared/Microsoft.NETCore.App</DotnetSharedRuntimes>
+    <Net10RuntimeFolders Condition="'$(TestNet10)' == '' and '$(DotnetSharedRuntimes)' != '' and Exists('$(DotnetSharedRuntimes)')">$([System.IO.Directory]::GetDirectories('$(DotnetSharedRuntimes)', '10.*'))</Net10RuntimeFolders>
+    <TestNet10 Condition="'$(TestNet10)' == '' and '$(Net10RuntimeFolders)' != ''">true</TestNet10>
+    <TargetFrameworks Condition="'$(TestNet10)' == 'true'">net10.0-windows;net11.0-windows</TargetFrameworks>
+    <TargetFrameworks Condition="'$(TestNet10)' != 'true'">net11.0-windows</TargetFrameworks>
     <!-- The tool build matching this test flavor (net10.0-windows tests run the net10.0 tool). -->
     <InstallerToolFramework>$(TargetFramework.Replace('-windows', ''))</InstallerToolFramework>
     <!-- xunit.v3 runs on Microsoft.Testing.Platform: the test project is its own runner executable. -->
