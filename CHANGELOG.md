@@ -44,6 +44,9 @@ Notable changes to this project are documented here, following the Keep a Change
 
 - Groundwork for building an MSI without `msi.dll` (not yet used by `oe-installer`): a managed writer of the compound
   file container an MSI database is stored in, read back by Windows structured storage in its tests.
+- Groundwork, same purpose: a managed writer of the MSI database image (string pool, table streams, binary values,
+  summary information) fed the same statements as the `msi.dll` writer; `msi.dll` reads its output back like its own
+  in the tests.
 - CI installs each variant of the packed `oe-installer` tool (.NET 10 and .NET 11) and builds an MSI and a setup with
   it (`.github/scripts/test-tool.ps1`).
 - The publication workflow refuses a release tag that is not a bare version and a release commit that is not on
