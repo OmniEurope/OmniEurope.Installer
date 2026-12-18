@@ -56,8 +56,9 @@ internal sealed class CompoundFileReader
         _fat = ReadFat(header);
         byte[] directory = ReadChain(U32(header, 48), _fat);
         _miniFat = ToUInts(ReadChain(U32(header, 60), _fat));
+        bool version3 = shift == Version3Shift;
         Entry[] entries = Enumerable.Range(0, directory.Length / CompoundFormat.DirectoryEntrySize)
-            .Select(index => ParseEntry(directory.AsSpan(index * CompoundFormat.DirectoryEntrySize, CompoundFormat.DirectoryEntrySize))).ToArray();
+            .Select(index => ParseEntry(directory.AsSpan(index * CompoundFormat.DirectoryEntrySize, CompoundFormat.DirectoryEntrySize), version3)).ToArray();
         if (entries.Length == 0 || entries[0].Type != RootType)
         {
             throw Damaged("it has no root entry");
@@ -258,12 +259,14 @@ internal sealed class CompoundFileReader
         return bytes;
     }
 
-    private static Entry ParseEntry(ReadOnlySpan<byte> raw)
+    // MS-CFB 2.6.3: in a version 3 file the high 32 bits of the stream size are not meaningful and are ignored.
+    private static Entry ParseEntry(ReadOnlySpan<byte> raw, bool version3)
     {
         int nameBytes = Math.Min((int)BinaryPrimitives.ReadUInt16LittleEndian(raw[EntryNameBytes..]), EntryNameBytes);
         string name = nameBytes < 2 ? string.Empty : Encoding.Unicode.GetString(raw[..(nameBytes - 2)]);
+        long size = version3 ? BinaryPrimitives.ReadUInt32LittleEndian(raw[120..]) : BinaryPrimitives.ReadInt64LittleEndian(raw[120..]);
         return new Entry(name, raw[66], BinaryPrimitives.ReadUInt32LittleEndian(raw[68..]), BinaryPrimitives.ReadUInt32LittleEndian(raw[72..]),
-            BinaryPrimitives.ReadUInt32LittleEndian(raw[76..]), BinaryPrimitives.ReadUInt32LittleEndian(raw[116..]), BinaryPrimitives.ReadInt64LittleEndian(raw[120..]));
+            BinaryPrimitives.ReadUInt32LittleEndian(raw[76..]), BinaryPrimitives.ReadUInt32LittleEndian(raw[116..]), size);
     }
 
     private static uint U32(byte[] bytes, int offset) => BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(offset));

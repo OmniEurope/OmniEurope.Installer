@@ -157,7 +157,7 @@ internal static class PeResourceWriter
 
         long offset = (long)(uint)debug.RelativeVirtualAddress - (uint)section.VirtualAddress;
         long table = section.PointerToRawData + offset + growth;
-        if (offset + (uint)debug.Size > section.SizeOfRawData || table + (uint)debug.Size > grown.Length)
+        if (section.PointerToRawData < 0 || offset + (uint)debug.Size > section.SizeOfRawData || table + (uint)debug.Size > grown.Length)
         {
             throw new InvalidDataException($"{image.Description}: the debug directory lies outside the raw data of its section.");
         }
