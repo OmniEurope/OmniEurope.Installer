@@ -9,18 +9,35 @@ namespace OmniEurope.Installer.Pe;
 /// managed assemblies off Windows). A block of that resource is: length, value length, type (1 text, 0 binary), the
 /// key in UTF-16, padding to 4 bytes, the value, padding, then child blocks up to the block's length.
 /// </summary>
+/// <remarks>
+/// <para>
+/// The rule is the one the package followed on Windows through <see cref="System.Diagnostics.FileVersionInfo"/>: a file
+/// is versioned when it has a version resource, and its version is the numeric file version of the fixed file
+/// information (<c>VS_FIXEDFILEINFO</c>), 0.0.0.0 when that structure is missing. FileVersionInfo returns a null
+/// <c>FileVersion</c> only for a file without a version resource; with one, it returns the <c>FileVersion</c> string of
+/// the first string table it finds (the language and code page of <c>VarFileInfo\Translation</c>, else 040904E4,
+/// then 040904B0, 040904E4, 04090000) or an empty string, and the numeric parts always come from the fixed file
+/// information. So neither the string tables nor their languages decide the result, and they are not read.
+/// </para>
+/// <para>
+/// When the file holds the version resource in several languages, the neutral one is taken, then English (United
+/// States, 1033), then the first in directory order. Windows (FindResource with a neutral language) first tries the
+/// user interface languages of the thread, the user and the system before English: on a machine whose interface
+/// language is one of the file's other languages, FileVersionInfo can report that language's fixed version. The
+/// managed rule does not depend on the build machine; the language variants of one file almost always carry the same
+/// fixed version.
+/// </para>
+/// </remarks>
 internal static class VersionResource
 {
     private const uint FixedFileInfoSignature = 0xFEEF04BD;
     private const string VersionKey = "VS_VERSION_INFO";
-    private const string StringFileInfo = "StringFileInfo";
-    private const string FileVersionName = "FileVersion";
+    private const ushort EnglishUnitedStates = 1033;
     private static readonly ResourceId VersionType = ResourceId.OfNumber(16);
 
     /// <summary>
     /// The four-part file version (the numeric one, from the fixed file information) of the PE file at
-    /// <paramref name="path"/>, or null when the file is not a PE file or its version resource has no
-    /// <c>FileVersion</c> string (the rule of <see cref="System.Diagnostics.FileVersionInfo"/> on Windows).
+    /// <paramref name="path"/>, or null when the file is not a PE file or has no well-formed version resource.
     /// </summary>
     public static string? ReadFileVersion(string path)
     {
@@ -35,7 +52,7 @@ internal static class VersionResource
         }
 
         ResourceId? name = resources.Names(VersionType).Cast<ResourceId?>().FirstOrDefault();
-        ResourceEntry? entry = name is { } id ? resources.Find(VersionType, id) : null;
+        ResourceEntry? entry = name is { } id ? resources.Find(VersionType, id, Language(resources, id)) : null;
         return entry is null ? null : ParseFileVersion(entry.Data);
     }
 
@@ -47,19 +64,13 @@ internal static class VersionResource
             return null;
         }
 
-        bool hasFileVersion = Children(resource, root)
-            .Where(block => block.Key == StringFileInfo)
-            .SelectMany(block => Children(resource, block))
-            .SelectMany(table => Children(resource, table))
-            .Any(entry => entry.Key == FileVersionName);
-        if (!hasFileVersion)
-        {
-            return null;
-        }
-
         (uint ms, uint ls) = FixedVersion(resource, root);
         return $"{ms >> 16}.{ms & 0xFFFF}.{ls >> 16}.{ls & 0xFFFF}";
     }
+
+    // Neutral first, then English (United States), then the first language (Find falls back to the first one).
+    private static ushort? Language(ResourceTree resources, ResourceId name) =>
+        resources.Languages(VersionType, name).Contains((ushort)0) ? null : EnglishUnitedStates;
 
     private static (uint Ms, uint Ls) FixedVersion(byte[] resource, Block root)
     {
@@ -71,16 +82,6 @@ internal static class VersionResource
         }
 
         return (BinaryPrimitives.ReadUInt32LittleEndian(resource.AsSpan(root.ValueOffset + 8)), BinaryPrimitives.ReadUInt32LittleEndian(resource.AsSpan(root.ValueOffset + 12)));
-    }
-
-    private static IEnumerable<Block> Children(byte[] resource, Block parent)
-    {
-        int offset = Align4(parent.ValueOffset + parent.ValueLength);
-        while (offset + 6 <= parent.End && TryReadBlock(resource, offset, parent.End, out Block child))
-        {
-            yield return child;
-            offset = Align4(child.End);
-        }
     }
 
     private static bool TryReadBlock(byte[] resource, int offset, int limit, out Block block)
