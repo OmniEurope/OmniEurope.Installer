@@ -30,7 +30,7 @@ public sealed class CompoundFileReaderCorruptionTests
         ["a FAT chain that leaves the file"] = file => SetFat(file, Entry32(file, "Large", StartField), 0x00FFFFF0),
         ["a mini FAT chain that loops"] = file => SetMiniFat(file, Entry32(file, "Mini", StartField), Entry32(file, "Mini", StartField)),
         ["a mini FAT chain that leaves the mini stream"] = file => SetMiniFat(file, Entry32(file, "Mini", StartField), 5000),
-        ["a mini stream size larger than its chain"] = file => SetEntry64(file, "Root Entry", SizeField, 1L << 40),
+        ["a mini stream size larger than its chain"] = file => SetEntry64(file, "Root Entry", SizeField, 0x7FFFFFFF),
         ["a header FAT slot listed twice"] = file => Write32(file, 80, Read32(file, 76)),
         ["a header FAT slot outside the file"] = file => Write32(file, 80, 0x7FFFFFFF),
         ["a directory starting outside the file"] = file => Write32(file, 48, 0x10000),
@@ -65,6 +65,31 @@ public sealed class CompoundFileReaderCorruptionTests
         reader.ReadStream("Large").ShouldBe(CompoundFileWriterTests.Bytes(8192, 1));
         reader.ReadStream("Mini").ShouldBe(CompoundFileWriterTests.Bytes(100, 2));
         reader.ReadStream("Empty").ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void A_version_3_file_ignores_the_high_32_bits_of_every_stream_size()
+    {
+        byte[] file = ValidFile();
+        foreach (string name in new[] { "Large", "Mini", "Empty", "Root Entry" })
+        {
+            Write32(file, EntryOffset(file, name) + SizeField + 4, 0xDEADBEEF);
+        }
+
+        var reader = new Compound.CompoundFileReader(new MemoryStream(file), "sample.msi");
+
+        reader.ReadStream("Large").ShouldBe(CompoundFileWriterTests.Bytes(8192, 1));
+        reader.ReadStream("Mini").ShouldBe(CompoundFileWriterTests.Bytes(100, 2));
+        reader.ReadStream("Empty").ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void A_version_3_size_whose_low_32_bits_exceed_its_chain_is_still_refused_whatever_the_high_bits()
+    {
+        byte[] file = ValidFile();
+        SetEntry64(file, "Large", SizeField, 0x1234_0000_0000L + (3 * 8192));
+
+        Should.Throw<InvalidDataException>(() => ReadEverything(file)).Message.ShouldContain("sample.msi");
     }
 
     [Fact]

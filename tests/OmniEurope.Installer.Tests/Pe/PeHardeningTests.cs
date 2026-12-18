@@ -55,6 +55,19 @@ public sealed class PeHardeningTests
         Should.Throw<InvalidDataException>(() => PeResourceWriter.Replace(file, new ResourceTree(), "debug.exe")).Message.ShouldContain("debug directory");
     }
 
+    [Theory]
+    [InlineData(0x80000200u)]
+    [InlineData(0xFFFFFE00u)]
+    public void A_debug_table_in_a_section_whose_raw_data_offset_is_negative_is_refused_with_an_invalid_data_exception(uint rawPointer)
+    {
+        byte[] file = PeFixture.Standard(pe32Plus: false, SampleSection(), headerSize: 0x200, withDebugEntry: true);
+        PEHeaders headers = Headers(file);
+        int sectionTable = headers.PEHeaderStartOffset + headers.CoffHeader.SizeOfOptionalHeader;
+        BinaryPrimitives.WriteUInt32LittleEndian(file.AsSpan(sectionTable + 20), rawPointer);
+
+        Should.Throw<InvalidDataException>(() => PeResourceWriter.Replace(file, new ResourceTree(), "negative.exe")).Message.ShouldContain("negative.exe");
+    }
+
     [Fact]
     public void A_debug_entry_pointing_past_the_file_is_refused_when_the_headers_grow()
     {
