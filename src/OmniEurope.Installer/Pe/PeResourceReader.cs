@@ -47,8 +47,14 @@ internal static class PeResourceReader
         return tree;
     }
 
+    // The tree has exactly three levels (type, name, language): a directory where a data entry belongs, or the reverse,
+    // is refused, so the depth is capped by construction. Its size is capped too: directories may be shared between
+    // entries, so a small hostile section could expand to billions of leaves; no tree may visit more entries than the
+    // section can hold distinct 8-byte entries.
     private sealed class Walker(byte[] blob, uint blobRva, string description, ResourceTree tree)
     {
+        private long _entryBudget = blob.Length / EntrySize;
+
         public void ReadRoot()
         {
             foreach ((ResourceId type, uint typeTarget) in Entries(0, 1))
@@ -69,6 +75,12 @@ internal static class PeResourceReader
             int named = BinaryPrimitives.ReadUInt16LittleEndian(blob.AsSpan(directory + 12));
             int numbered = BinaryPrimitives.ReadUInt16LittleEndian(blob.AsSpan(directory + 14));
             Require(directory + DirectorySize, (named + numbered) * EntrySize);
+            _entryBudget -= named + numbered;
+            if (_entryBudget < 0)
+            {
+                throw new InvalidDataException($"{description}: the resource tree has more entries than its section can hold.");
+            }
+
             var entries = new List<(ResourceId, uint)>(named + numbered);
             for (int index = 0; index < named + numbered; index++)
             {

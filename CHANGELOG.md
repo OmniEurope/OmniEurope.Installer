@@ -23,6 +23,20 @@ Notable changes to this project are documented here, following the Keep a Change
 
 ### Fixed
 
+- The managed MSI reader reads the long strings of the string pool (65536 bytes or more, stored as a zero-length entry
+  followed by the 32-bit length): such a string no longer shifts every later string of the database.
+- The managed compound file reader checks each declared stream size against its sector chain before allocating,
+  detects loops in the FAT, DIFAT and mini FAT chains and sector ids outside the file, and refuses any such damage with
+  an `InvalidDataException` (no out-of-memory, overflow or endless loop on a damaged or hostile MSI).
+- The PE resource writer refuses a file whose data directory table has fewer than the 5 entries it patches, a debug
+  table outside its section and headers longer than the file; the resource reader ignores a resource entry past
+  `NumberOfRvaAndSizes`, refuses a table larger than the optional header and caps the resource tree at the entries its
+  section can hold.
+- The file version recorded in the MSI follows the `FileVersionInfo` rule again: a file with a version resource is
+  versioned with its fixed file version even when no string table holds a `FileVersion` string (the managed reader
+  required one); a version resource present in several languages is read neutral first, then English (United States),
+  then the first language.
+
 - The integration scenarios and the unit tests that need Windows are reported as skipped, with their reason, when run
   without the `OE_INSTALLER_INTEGRATION=1` opt-in or on a platform other than Windows, instead of failing.
 - The product definition is validated with the Windows file name and path rules whichever system runs the build: on Linux and

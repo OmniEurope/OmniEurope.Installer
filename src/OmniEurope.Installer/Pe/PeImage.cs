@@ -15,6 +15,8 @@ internal sealed class PeImage
     private const int Pe32PlusDataDirectories = 112;
     private const int ResourceDirectoryIndex = 2;
     private const int CertificateDirectoryIndex = 4;
+    private const int DebugDirectoryIndex = 6;
+    private const int DataDirectorySize = 8;
 
     private PeImage(PEHeaders headers, string description)
     {
@@ -31,6 +33,18 @@ internal sealed class PeImage
     /// <summary>File offset of the optional header.</summary>
     public int OptionalHeaderOffset => Headers.PEHeaderStartOffset;
 
+    /// <summary>
+    /// The number of entries of the data directory table (<c>NumberOfRvaAndSizes</c>). An entry past that count does not
+    /// exist: its bytes belong to whatever follows the optional header, so it is neither read nor written.
+    /// </summary>
+    public int DataDirectoryCount => Headers.PEHeader!.NumberOfRvaAndSizes;
+
+    /// <summary>Whether the file has the resource and certificate entries (indexes 2 and 4) a resource rewrite patches.</summary>
+    public bool HasCertificateDirectory => DataDirectoryCount > CertificateDirectoryIndex;
+
+    /// <summary>Whether the file has the debug directory entry (index 6).</summary>
+    public bool HasDebugDirectory => DataDirectoryCount > DebugDirectoryIndex;
+
     /// <summary>File offset of the data directory table.</summary>
     public int DataDirectoryOffset => OptionalHeaderOffset + (Headers.PEHeader!.Magic == PEMagic.PE32Plus ? Pe32PlusDataDirectories : Pe32DataDirectories);
 
@@ -43,11 +57,16 @@ internal sealed class PeImage
     /// <summary>File offset of the section table.</summary>
     public int SectionTableOffset => OptionalHeaderOffset + Headers.CoffHeader!.SizeOfOptionalHeader;
 
-    /// <summary>The address and size of the resource directory (0, 0 when the file has no resources).</summary>
+    /// <summary>The address and size of the resource directory (0, 0 when the file has no resources or no such entry).</summary>
     public (uint Rva, uint Size) ResourceDirectory
     {
         get
         {
+            if (DataDirectoryCount <= ResourceDirectoryIndex)
+            {
+                return (0, 0);
+            }
+
             var directory = Headers.PEHeader!.ResourceTableDirectory;
             return ((uint)directory.RelativeVirtualAddress, (uint)directory.Size);
         }
@@ -61,9 +80,15 @@ internal sealed class PeImage
         try
         {
             var headers = new PEHeaders(stream);
-            return headers.PEHeader is null || headers.CoffHeader is null
-                ? throw new InvalidDataException($"{description} is not a PE executable.")
-                : new PeImage(headers, description);
+            if (headers.PEHeader is null || headers.CoffHeader is null)
+            {
+                throw new InvalidDataException($"{description} is not a PE executable.");
+            }
+
+            var image = new PeImage(headers, description);
+            return (long)image.DataDirectoryOffset + ((long)DataDirectorySize * (uint)image.DataDirectoryCount) <= image.SectionTableOffset
+                ? image
+                : throw new InvalidDataException($"{description} declares {(uint)image.DataDirectoryCount} data directories, more than its optional header holds.");
         }
         catch (BadImageFormatException exception)
         {

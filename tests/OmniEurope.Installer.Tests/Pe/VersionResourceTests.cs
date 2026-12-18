@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Diagnostics;
+using System.Globalization;
 using System.Reflection;
 using System.Text;
 using OmniEurope.Installer.Pe;
@@ -24,7 +25,7 @@ public sealed class VersionResourceTests : IDisposable
     }
 
     [Fact]
-    public void The_file_version_string_is_found_in_any_string_table_among_other_strings()
+    public void The_string_tables_and_their_languages_do_not_decide_the_version()
     {
         byte[] resource = VersionBlob((1, 2, 3, 4), "1.2.3.4", otherStrings: [("CompanyName", "OmniEurope"), ("ProductName", "Sample")], tables: 2);
 
@@ -32,10 +33,66 @@ public sealed class VersionResourceTests : IDisposable
     }
 
     [Fact]
-    public void No_file_version_string_or_no_string_information_means_an_unversioned_file()
+    public void A_version_resource_without_a_file_version_string_still_versions_the_file_like_FileVersionInfo_does()
     {
-        VersionResource.ParseFileVersion(VersionBlob((1, 2, 3, 4), fileVersion: null, otherStrings: [("ProductName", "Sample")])).ShouldBeNull();
-        VersionResource.ParseFileVersion(VersionBlob((1, 2, 3, 4), fileVersion: null, withStringInfo: false)).ShouldBeNull();
+        VersionResource.ParseFileVersion(VersionBlob((1, 2, 3, 4), fileVersion: null, otherStrings: [("ProductName", "Sample")])).ShouldBe("1.2.3.4");
+        VersionResource.ParseFileVersion(VersionBlob((1, 2, 3, 4), fileVersion: null, withStringInfo: false)).ShouldBe("1.2.3.4");
+    }
+
+    [Theory]
+    [InlineData(new[] { 1031, 1033 }, "2.0.0.0")]
+    [InlineData(new[] { 0, 1033 }, "1.0.0.0")]
+    [InlineData(new[] { 1031, 1036 }, "8.0.0.0")]
+    [InlineData(new[] { 1049, 2052 }, "6.0.0.0")]
+    public void A_version_resource_in_several_languages_is_read_neutral_first_then_english_then_the_first_language(int[] languages, string expected)
+    {
+        string path = _temp.WriteFile("languages.dll", MultiLanguageFile(languages));
+
+        VersionResource.ReadFileVersion(path).ShouldBe(expected);
+    }
+
+    // FileVersionInfo on crafted files: string tables in other languages than the translation, no file version string,
+    // an empty one, no string information at all, several version resource languages. The managed reader must agree
+    // except, for several languages, when one of them is an interface language of this machine other than English
+    // (Windows prefers those; the managed rule does not depend on the machine, see VersionResource).
+    [WindowsFact]
+    public void It_agrees_with_FileVersionInfo_on_crafted_string_tables_and_language_variants()
+    {
+        var files = new Dictionary<string, byte[]>(StringComparer.Ordinal)
+        {
+            ["german-table-english-translation"] = SingleResourceFile(VersionBlob((1, 2, 3, 4), "1.2.3.4", tableKey: "040704B0")),
+            ["german-table-german-translation"] = SingleResourceFile(VersionBlob((1, 2, 3, 4), "1.2.3.4", tableKey: "040704B0", translation: [7, 4, 0xB0, 4])),
+            ["no-translation"] = SingleResourceFile(VersionBlob((1, 2, 3, 4), "1.2.3.4", tableKey: "040904E4", defaultTranslation: false)),
+            ["no-file-version-string"] = SingleResourceFile(VersionBlob((1, 2, 3, 4), fileVersion: null, otherStrings: [("ProductName", "Sample")])),
+            ["empty-file-version-string"] = SingleResourceFile(VersionBlob((1, 2, 3, 4), string.Empty)),
+            ["no-string-information"] = SingleResourceFile(VersionBlob((1, 2, 3, 4), fileVersion: null, withStringInfo: false)),
+            ["no-fixed-information"] = SingleResourceFile(VersionBlob(fixedVersion: null, "9.9")),
+        };
+        int[][] languageSets = [[1031, 1033], [0, 1033], [1031, 1036], [1049, 2052], [1041], [2057, 1033]];
+        var machineLanguages = new HashSet<int> { CultureInfo.CurrentUICulture.LCID, CultureInfo.InstalledUICulture.LCID };
+        machineLanguages.Remove(1033);
+        int compared = 0;
+        foreach (int[] languages in languageSets.Where(set => set.Length == 1 || !set.Any(machineLanguages.Contains)))
+        {
+            files[$"languages-{string.Join('-', languages)}"] = MultiLanguageFile(languages);
+            compared += languages.Length > 1 ? 1 : 0;
+        }
+
+        var differences = new List<string>();
+        foreach ((string name, byte[] bytes) in files)
+        {
+            string path = _temp.WriteFile(name + ".dll", bytes);
+            FileVersionInfo info = FileVersionInfo.GetVersionInfo(path);
+            string? expected = info.FileVersion is null ? null : $"{info.FileMajorPart}.{info.FileMinorPart}.{info.FileBuildPart}.{info.FilePrivatePart}";
+            string? actual = VersionResource.ReadFileVersion(path);
+            if (actual != expected)
+            {
+                differences.Add($"{name}: managed {actual ?? "null"}, FileVersionInfo {expected ?? "null"}");
+            }
+        }
+
+        compared.ShouldBeGreaterThanOrEqualTo(2);
+        differences.ShouldBeEmpty();
     }
 
     [Fact]
@@ -139,9 +196,30 @@ public sealed class VersionResourceTests : IDisposable
         differences.ShouldBeEmpty();
     }
 
+    private static byte[] SingleResourceFile(byte[] versionResource)
+    {
+        var tree = new ResourceTree();
+        tree.Set(VersionType, ResourceId.OfNumber(1), 1033, ResourceEntry.FromBytes(versionResource));
+        return PeFixture.Build(pe32Plus: true, [new FixtureSection(".rsrc", tree.Serialize(PeFixture.SectionAlignment))], resourceSection: 0);
+    }
+
+    // One version resource per language, the major version telling them apart: neutral 1, English (United States) 2,
+    // French 3, Japanese 4, English (United Kingdom) 5, Russian 6, Chinese 7, German 8.
+    private static byte[] MultiLanguageFile(int[] languages)
+    {
+        var majors = new Dictionary<int, int> { [0] = 1, [1033] = 2, [1036] = 3, [1041] = 4, [2057] = 5, [1049] = 6, [2052] = 7, [1031] = 8 };
+        var tree = new ResourceTree();
+        foreach (int language in languages)
+        {
+            tree.Set(VersionType, ResourceId.OfNumber(1), (ushort)language, ResourceEntry.FromBytes(VersionBlob((majors[language], 0, 0, 0), "x")));
+        }
+
+        return PeFixture.Build(pe32Plus: true, [new FixtureSection(".rsrc", tree.Serialize(PeFixture.SectionAlignment))], resourceSection: 0);
+    }
+
     // A VS_VERSION_INFO resource built from the format: blocks of (length, value length, type, key, padding, value, padding, children).
     private static byte[] VersionBlob((int A, int B, int C, int D)? fixedVersion, string? fileVersion, (string Key, string Value)[]? otherStrings = null,
-        bool withStringInfo = true, int tables = 1, bool valueLengthInBytes = false)
+        bool withStringInfo = true, int tables = 1, bool valueLengthInBytes = false, string tableKey = "040904B0", byte[]? translation = null, bool defaultTranslation = true)
     {
         var children = new List<byte[]>();
         if (withStringInfo)
@@ -160,13 +238,17 @@ public sealed class VersionResourceTests : IDisposable
                     strings.Add(Block("FileVersion", Encoding.Unicode.GetBytes(fileVersion + "\0"), text: true, valueLengthInBytes));
                 }
 
-                tableBlocks.Add(Block(table == 0 ? "040904B0" : "000004B0", [], text: true, valueLengthInBytes: false, [.. strings]));
+                tableBlocks.Add(Block(table == 0 ? tableKey : "000004B0", [], text: true, valueLengthInBytes: false, [.. strings]));
             }
 
             children.Add(Block("StringFileInfo", [], text: true, valueLengthInBytes: false, [.. tableBlocks]));
         }
 
-        children.Add(Block("VarFileInfo", [], text: true, valueLengthInBytes: false, Block("Translation", [9, 4, 0xB0, 4], text: false, valueLengthInBytes: false)));
+        if (translation is not null || defaultTranslation)
+        {
+            children.Add(Block("VarFileInfo", [], text: true, valueLengthInBytes: false, Block("Translation", translation ?? [9, 4, 0xB0, 4], text: false, valueLengthInBytes: false)));
+        }
+
         byte[] fixedInfo = new byte[52];
         BinaryPrimitives.WriteUInt32LittleEndian(fixedInfo, 0xFEEF04BD);
         BinaryPrimitives.WriteUInt32LittleEndian(fixedInfo.AsSpan(4), 0x10000);

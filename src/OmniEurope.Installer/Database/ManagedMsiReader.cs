@@ -37,17 +37,41 @@ internal sealed class ManagedMsiReader
 
         uint header = BinaryPrimitives.ReadUInt32LittleEndian(pool);
         _referenceWidth = (header & WideReferences) != 0 ? 3 : 2;
-        Encoding encoding = MsiStringPool.EncodingFor((int)(header & 0xFFFF));
-        int position = 0;
-        for (int offset = 4; offset + 4 <= pool.Length; offset += 4)
+        ReadStrings(pool, data, MsiStringPool.EncodingFor((int)(header & 0xFFFF)));
+    }
+
+    // _StringPool holds, after its header, one 4-byte entry per string id: the byte length of the string, then its
+    // reference count (both 16 bits). A string of 65536 bytes or more takes two entries for one id: the first has a
+    // length of 0 and the reference count, the second holds the low then the high 16 bits of the 32-bit length. An entry
+    // with a length of 0 and no reference is an unused id. This is the layout of msi_load_string_table and
+    // msi_save_string_table in dlls/msi/string.c of Wine (the same code is in libmsi/string.c of msitools), and what
+    // msi.dll writes (see the long string test of ManagedMsiReaderTests).
+    private void ReadStrings(byte[] pool, byte[] data, Encoding encoding)
+    {
+        long position = 0;
+        int offset = 4;
+        while (offset + 4 <= pool.Length)
         {
-            int length = BinaryPrimitives.ReadUInt16LittleEndian(pool.AsSpan(offset));
+            long length = BinaryPrimitives.ReadUInt16LittleEndian(pool.AsSpan(offset));
+            int references = BinaryPrimitives.ReadUInt16LittleEndian(pool.AsSpan(offset + 2));
+            offset += 4;
+            if (length == 0 && references != 0)
+            {
+                if (offset + 4 > pool.Length)
+                {
+                    throw Damaged("its string pool ends inside the entry of a long string");
+                }
+
+                length = BinaryPrimitives.ReadUInt16LittleEndian(pool.AsSpan(offset)) | ((long)BinaryPrimitives.ReadUInt16LittleEndian(pool.AsSpan(offset + 2)) << 16);
+                offset += 4;
+            }
+
             if (position + length > data.Length)
             {
                 throw Damaged("its string data is shorter than its string pool says");
             }
 
-            _strings.Add(encoding.GetString(data, position, length));
+            _strings.Add(encoding.GetString(data, (int)position, (int)length));
             position += length;
         }
     }
