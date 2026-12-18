@@ -24,6 +24,7 @@
     <Compile Include="..\OmniEurope.Installer.Tests\TempFolder.cs" Link="Shared\TempFolder.cs" />
     <Compile Include="..\OmniEurope.Installer.Tests\ProcessRunner.cs" Link="Shared\ProcessRunner.cs" />
     <Compile Include="..\OmniEurope.Installer.Tests\WindowsOnly.cs" Link="Shared\WindowsOnly.cs" />
+    <Compile Include="..\OmniEurope.Installer.Tests\IsolatedMachine.cs" Link="Shared\IsolatedMachine.cs" />
     <Compile Include="..\OmniEurope.Installer.Tests\Guards\RepositoryScan.cs" Link="Shared\RepositoryScan.cs" />
   </ItemGroup>
 
