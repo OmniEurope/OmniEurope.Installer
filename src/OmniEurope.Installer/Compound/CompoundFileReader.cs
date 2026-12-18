@@ -8,6 +8,9 @@ namespace OmniEurope.Installer.Compound;
 /// sectors, what the managed writer produces) or version 4 (4096-byte sectors, what msi.dll produces): it follows
 /// the DIFAT, the FAT, the mini FAT and the directory, and loads only the streams that are asked for, so a package with
 /// a large embedded cabinet is not read into memory. It is the reading counterpart of <see cref="CompoundFileWriter"/>.
+/// Every chain is walked with a visited set and every sector id is checked against the sectors the file really holds,
+/// and a declared stream size is checked against its chain before anything is allocated: a damaged or hostile file is
+/// refused with an <see cref="InvalidDataException"/>, never an endless loop or an allocation it does not back.
 /// </summary>
 internal sealed class CompoundFileReader
 {
@@ -20,6 +23,7 @@ internal sealed class CompoundFileReader
 
     private readonly Stream _stream;
     private readonly int _sectorSize;
+    private readonly long _sectorCount;
     private readonly string _description;
     private readonly uint[] _fat;
     private readonly uint[] _miniFat;
@@ -47,6 +51,7 @@ internal sealed class CompoundFileReader
         }
 
         _sectorSize = 1 << shift;
+        _sectorCount = (stream.Length / _sectorSize) - 1;
 
         _fat = ReadFat(header);
         byte[] directory = ReadChain(U32(header, 48), _fat);
@@ -58,7 +63,7 @@ internal sealed class CompoundFileReader
             throw Damaged("it has no root entry");
         }
 
-        _miniStream = entries[0].Size == 0 ? [] : ReadLarge(entries[0].Start, entries[0].Size);
+        _miniStream = entries[0].Size == 0 ? [] : ReadLarge(entries[0].Start, entries[0].Size, "the mini stream");
         CollectStreams(entries);
     }
 
@@ -73,7 +78,12 @@ internal sealed class CompoundFileReader
             return null;
         }
 
-        return stream.Size < CompoundFormat.MiniStreamCutoff ? ReadMini(stream.Start, stream.Size) : ReadLarge(stream.Start, stream.Size);
+        if (stream.Size == 0)
+        {
+            return [];
+        }
+
+        return stream.Size < CompoundFormat.MiniStreamCutoff ? ReadMini(stream.Start, stream.Size, name) : ReadLarge(stream.Start, stream.Size, name);
     }
 
     private void CollectStreams(Entry[] entries)
@@ -104,29 +114,45 @@ internal sealed class CompoundFileReader
         }
     }
 
+    // The FAT sectors are listed by the 109 header slots, then by the DIFAT sectors, each holding (sector size / 4) - 1
+    // FAT sector ids and the id of the next DIFAT sector. Neither list may hold more sectors than the file has, nor the
+    // same sector twice.
     private uint[] ReadFat(byte[] header)
     {
         var fatSectors = new List<uint>();
-        for (int index = 0; index < CompoundFormat.HeaderFatEntries; index++)
+        var seen = new HashSet<uint>();
+        void Add(uint sector)
         {
-            uint sector = U32(header, 76 + (4 * index));
-            if (sector != CompoundFormat.FreeSector)
+            if (sector != CompoundFormat.FreeSector && sector != CompoundFormat.EndOfChain)
             {
+                CheckSector(sector);
+                if (!seen.Add(sector))
+                {
+                    throw Damaged("its allocation table lists a sector twice");
+                }
+
                 fatSectors.Add(sector);
             }
         }
 
+        for (int index = 0; index < CompoundFormat.HeaderFatEntries; index++)
+        {
+            Add(U32(header, 76 + (4 * index)));
+        }
+
+        var difatSeen = new HashSet<uint>();
         uint difat = U32(header, 68);
         for (uint count = U32(header, 72); count > 0 && difat != CompoundFormat.EndOfChain; count--)
         {
+            if (!difatSeen.Add(difat))
+            {
+                throw Damaged("its extended allocation table chain loops");
+            }
+
             byte[] sector = ReadSector(difat);
             for (int entry = 0; entry < (_sectorSize / 4) - 1; entry++)
             {
-                uint fatSector = U32(sector, 4 * entry);
-                if (fatSector != CompoundFormat.FreeSector)
-                {
-                    fatSectors.Add(fatSector);
-                }
+                Add(U32(sector, 4 * entry));
             }
 
             difat = U32(sector, _sectorSize - 4);
@@ -135,64 +161,89 @@ internal sealed class CompoundFileReader
         return ToUInts([.. fatSectors.SelectMany(ReadSector)]);
     }
 
-    private byte[] ReadChain(uint start, uint[] fat)
+    // The sectors of the chain starting at start, in order: every id is inside the table and below limit (the sectors
+    // of the file for the FAT, the sectors of the mini stream for the mini FAT), and a chain that comes back to a sector
+    // it already passed is a loop.
+    private List<uint> Chain(uint start, uint[] table, long limit, string what)
     {
-        var bytes = new List<byte>();
-        int guard = 0;
-        for (uint sector = start; sector != CompoundFormat.EndOfChain; sector = Next(fat, sector))
+        var sectors = new List<uint>();
+        var seen = new HashSet<uint>();
+        for (uint sector = start; sector != CompoundFormat.EndOfChain; sector = table[sector])
         {
-            if (++guard > fat.Length)
+            if (sector >= table.Length || sector >= limit)
             {
-                throw Damaged("a sector chain does not end");
+                throw Damaged($"the chain of {what} holds the sector id {sector:X8}, outside its allocation table or the file");
             }
 
-            bytes.AddRange(ReadSector(sector));
+            if (!seen.Add(sector))
+            {
+                throw Damaged($"the chain of {what} loops");
+            }
+
+            sectors.Add(sector);
         }
 
-        return [.. bytes];
+        return sectors;
     }
 
-    private byte[] ReadLarge(uint start, long size)
-    {
-        byte[] bytes = new byte[size];
-        uint sector = start;
-        for (long copied = 0; copied < size; copied += _sectorSize)
-        {
-            if (sector == CompoundFormat.EndOfChain)
-            {
-                throw Damaged("a stream is shorter than its declared size");
-            }
+    private byte[] ReadChain(uint start, uint[] fat) => [.. Chain(start, fat, _sectorCount, "a header structure").SelectMany(ReadSector)];
 
-            ReadSector(sector).AsSpan(0, (int)Math.Min(_sectorSize, size - copied)).CopyTo(bytes.AsSpan((int)copied));
-            sector = Next(_fat, sector);
+    private byte[] ReadLarge(uint start, long size, string what)
+    {
+        List<uint> sectors = Chain(start, _fat, _sectorCount, what);
+        CheckSize(size, (long)sectors.Count * _sectorSize, what);
+        byte[] bytes = new byte[size];
+        for (int index = 0; (long)index * _sectorSize < size; index++)
+        {
+            long copied = (long)index * _sectorSize;
+            ReadSector(sectors[index]).AsSpan(0, (int)Math.Min(_sectorSize, size - copied)).CopyTo(bytes.AsSpan((int)copied));
         }
 
         return bytes;
     }
 
-    private byte[] ReadMini(uint start, long size)
+    private byte[] ReadMini(uint start, long size, string what)
     {
+        List<uint> sectors = Chain(start, _miniFat, _miniStream.Length / CompoundFormat.MiniSectorSize, what);
+        CheckSize(size, (long)sectors.Count * CompoundFormat.MiniSectorSize, what);
         byte[] bytes = new byte[size];
-        uint sector = start;
-        for (long copied = 0; copied < size; copied += CompoundFormat.MiniSectorSize)
+        for (int index = 0; (long)index * CompoundFormat.MiniSectorSize < size; index++)
         {
-            long at = (long)sector * CompoundFormat.MiniSectorSize;
-            if (sector == CompoundFormat.EndOfChain || at + CompoundFormat.MiniSectorSize > _miniStream.Length)
-            {
-                throw Damaged("a small stream lies outside the mini stream");
-            }
-
+            long copied = (long)index * CompoundFormat.MiniSectorSize;
+            long at = (long)sectors[index] * CompoundFormat.MiniSectorSize;
             _miniStream.AsSpan((int)at, (int)Math.Min(CompoundFormat.MiniSectorSize, size - copied)).CopyTo(bytes.AsSpan((int)copied));
-            sector = Next(_miniFat, sector);
         }
 
         return bytes;
     }
 
-    private uint Next(uint[] table, uint sector) =>
-        sector < table.Length ? table[sector] : throw Damaged("a sector chain leaves the allocation table");
+    // A declared size is checked against what its chain can hold before the bytes are allocated.
+    private void CheckSize(long size, long capacity, string what)
+    {
+        if (size < 0 || size > Array.MaxLength)
+        {
+            throw Damaged($"{what} declares an impossible size of {size} bytes");
+        }
 
-    private byte[] ReadSector(uint sector) => ReadAt((long)_sectorSize * (sector + 1), _sectorSize);
+        if (size > capacity)
+        {
+            throw Damaged($"{what} declares {size} bytes but its sector chain holds only {capacity}");
+        }
+    }
+
+    private void CheckSector(uint sector)
+    {
+        if (sector >= _sectorCount)
+        {
+            throw Damaged($"the sector id {sector:X8} is outside the {_sectorCount} sectors of the file");
+        }
+    }
+
+    private byte[] ReadSector(uint sector)
+    {
+        CheckSector(sector);
+        return ReadAt((long)_sectorSize * (sector + 1L), _sectorSize);
+    }
 
     private byte[] ReadAt(long offset, int length)
     {
