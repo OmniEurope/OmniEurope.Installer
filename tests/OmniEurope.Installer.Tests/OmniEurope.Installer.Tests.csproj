@@ -8,14 +8,27 @@
     <DotnetSharedRuntimes Condition="'$(DOTNET_HOST_PATH)' != ''">$([System.IO.Path]::GetDirectoryName('$(DOTNET_HOST_PATH)'))/shared/Microsoft.NETCore.App</DotnetSharedRuntimes>
     <Net10RuntimeFolders Condition="'$(TestNet10)' == '' and '$(DotnetSharedRuntimes)' != '' and Exists('$(DotnetSharedRuntimes)')">$([System.IO.Directory]::GetDirectories('$(DotnetSharedRuntimes)', '10.*'))</Net10RuntimeFolders>
     <TestNet10 Condition="'$(TestNet10)' == '' and '$(Net10RuntimeFolders)' != ''">true</TestNet10>
-    <TargetFrameworks Condition="'$(TestNet10)' == 'true'">net10.0-windows;net11.0-windows</TargetFrameworks>
-    <TargetFrameworks Condition="'$(TestNet10)' != 'true'">net11.0-windows</TargetFrameworks>
-    <!-- The tool build matching this test flavor (net10.0-windows tests run the net10.0 tool). -->
-    <InstallerToolFramework>$(TargetFramework.Replace('-windows', ''))</InstallerToolFramework>
+    <TargetFrameworks Condition="'$(TestNet10)' == 'true'">net10.0;net11.0</TargetFrameworks>
+    <TargetFrameworks Condition="'$(TestNet10)' != 'true'">net11.0</TargetFrameworks>
+    <!-- The tool build matching this test flavor (net10.0 tests run the net10.0 tool). -->
+    <InstallerToolFramework>$(TargetFramework)</InstallerToolFramework>
     <!-- xunit.v3 runs on Microsoft.Testing.Platform: the test project is its own runner executable. -->
     <OutputType>Exe</OutputType>
     <IsPackable>false</IsPackable>
+    <!-- KernelIconResources: the kernel32 reference the managed icon copy is compared with (LibraryImport). -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Plain netX.0, so the suite builds and runs on Linux too (no EnableWindowsTargeting). A few tests and the files
+         linked from the setup host call Windows-only APIs (ACLs, the registry, msi.dll); those tests are WindowsFact or
+         WindowsTheory and skip elsewhere, and the assembly declares the Windows API use here, as a -windows target
+         framework would, so CA1416 holds for them. The library itself carries no such mark: its Windows-only part is
+         guarded where it is called. -->
+    <AssemblyAttribute Include="System.Runtime.Versioning.SupportedOSPlatformAttribute">
+      <_Parameter1>windows</_Parameter1>
+    </AssemblyAttribute>
+  </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="coverlet.MTP" />

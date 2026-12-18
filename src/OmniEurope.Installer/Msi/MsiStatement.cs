@@ -1,9 +1,12 @@
+using System.Runtime.Versioning;
+
 namespace OmniEurope.Installer.Msi;
 
 /// <summary>
 /// A prepared msi.dll view. One statement can be executed many times with different parameters,
 /// which keeps inserting hundreds of rows into a table cheap.
 /// </summary>
+[SupportedOSPlatform("windows")]
 internal sealed class MsiStatement : IMsiInsert
 {
     private readonly string _sql;

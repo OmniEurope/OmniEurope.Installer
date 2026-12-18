@@ -13,8 +13,10 @@ application folder and a short JSON product description. Licensed under EUPL-1.2
   database is written
   through the Windows Installer API (`msi.dll`) on Windows and by a managed writer on other platforms
   (`MsiBuildRequest.DatabaseEngine` chooses explicitly; packages from the managed writer are not yet install-tested);
-  the files are stored in a cabinet embedded in the MSI.
-- **A setup executable** that carries the MSI: a French and English wizard (language, "for me only" or "for all
+  the files are stored in a cabinet embedded in the MSI. Everything else is managed code too (the cabinet, the file
+  versions read from the PE version resources, the MSI read back when the setup is built), so a package can be built
+  on Linux; only installing it needs Windows.
+- **A setup executable** (its icon is copied by a managed PE resource writer, so it is built on Linux as well) that carries the MSI: a French and English wizard (language, "for me only" or "for all
   users", license, install folder, options, then update, repair or uninstall), closing of the running application before its files are replaced, and
   a quiet mode for scripted deployment.
 
@@ -86,8 +88,8 @@ A complete example is [tests/OmniEurope.Installer.Tests/Samples/product.json](te
 
 Two NuGet packages are published (see [docs/publishing.md](docs/publishing.md)):
 
-- `OmniEurope.Installer.Tool`: the `oe-installer` .NET tool, with the setup host bundled. Requires Windows and
-  the .NET 10 or .NET 11 runtime.
+- `OmniEurope.Installer.Tool`: the `oe-installer` .NET tool, with the setup host bundled. Runs on Windows and
+  Linux with the .NET 10 or .NET 11 runtime (the MSI and the setup it builds install on Windows only).
 - `OmniEurope.Installer`: the library (`net10.0` and `net11.0`), for code that builds packages itself.
 
 A local tool manifest is recommended, so that every machine builds with the same pinned version:
@@ -195,8 +197,11 @@ A guard test (`HostInstallGuardTests`) fails the default suite when a test reach
 `MsiInstallProduct` without `IsolatedMachineFact`, or when a test of the integration project is not an
 `IntegrationFact`.
 
-The package is Windows only (`msi.dll`, ACLs, Windows paths): on another platform the unit tests that need Windows are
-likewise reported as skipped, with the reason `Needs Windows`; the others still run.
+The library and the tool run on Windows and Linux; only `msi.dll` (the Windows Installer database engine, behind
+`OperatingSystem.IsWindows()`), ACLs and Windows paths need Windows. The unit suite builds and runs on Linux too
+(`dotnet test` in a .NET 11 SDK container): the tests that need Windows are reported as skipped, with the reason
+`Needs Windows`; the others still run. A package built on Linux can be inspected there with `msitools`
+(`msiinfo`, `msidump`, `msiextract`).
 
 The standard-user scenario additionally requires the disposable CI runner: its elevated controller creates a
 temporary account in Users, runs install/update/uninstall with that account's profile, checks that its token is
@@ -208,8 +213,9 @@ Git flow: `main` for released versions, `develop` for integration. Contributors 
 
 ## Dependencies
 
-The shipped code uses no third-party package: only .NET, .NET Framework 4.7.2 (setup host) and `msi.dll`
-(Windows). Packages used by the tests only:
+The shipped code uses no third-party package: only .NET, .NET Framework 4.7.2 (setup host) and, on Windows only,
+`msi.dll`. The PE resource reader and writer, the version resource reader and the MSI reader are our own code
+(`System.Reflection.PortableExecutable` of .NET parses the PE headers). Packages used by the tests only:
 
 | Package | License | Purpose |
 |---|---|---|

@@ -4,6 +4,14 @@ Notable changes to this project are documented here, following the Keep a Change
 
 ## [Unreleased]
 
+### Added
+
+- `oe-installer msi` and `oe-installer setup` run on Linux (and the library builds without a Windows component): the
+  setup icon is written by a managed PE resource writer instead of the kernel32 resource API, the file versions
+  recorded in the MSI are read from the VERSIONINFO resource of every PE file (native ones included, which
+  `FileVersionInfo` cannot read off Windows), and the MSI is read back by a managed reader when the setup is built.
+  The reader accepts the 512-byte and the 4096-byte sector compound files (the managed writer and `msi.dll`).
+
 ### Security
 
 - The setup host and the library load `msi.dll` and every other native library from System32 only
@@ -22,6 +30,12 @@ Notable changes to this project are documented here, following the Keep a Change
 
 ### Changed
 
+- The library and the tool no longer carry `SupportedOSPlatform("windows")`: only the `msi.dll` types are Windows-only,
+  and every call to them is behind `OperatingSystem.IsWindows()`, so CA1416 is clean for a Linux consumer. The unit
+  test projects target plain `net10.0` and `net11.0` and run on Linux, where the tests that need Windows are skipped.
+- Writing the icon drops the data after the last section of the setup host (as the former kernel32 path did, which
+  its source documented), clears the certificate table and zeroes the PE checksum; it keeps the code page of the other
+  resources instead of stamping 1252 on them.
 - **Breaking**: setup payload format `OESETUP2` (trailer with the MSI SHA-256, `SetupPayload.MsiSha256`);
   `SetupPayload.Read` and the setup host refuse a payload of the former `OESETUP1` format, so a setup executable built
   by version 1.0.0 cannot be read by this version. The host and its payload are always written together by

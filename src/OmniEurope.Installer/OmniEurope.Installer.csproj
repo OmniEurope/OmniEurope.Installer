@@ -4,10 +4,12 @@
                       OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
   </ItemGroup>
   <PropertyGroup>
-    <!-- msi.dll exists only on Windows: the assembly is marked Windows-only (SupportedOSPlatform below, CA1416 then
-         holds). Plain netX.0 rather than netX.0-windows because the oe-installer .NET tool references it and a
-         .NET tool cannot target a platform (NETSDK1146). .NET 10 (LTS) and .NET 11 applications both use it; the
-         repository-wide TargetFramework is cleared so that TargetFrameworks applies. -->
+    <!-- Runs on every operating system: the MSI database, the cabinet, the PE resources and the setup package are
+         managed code. Only the msi.dll path (Msi/) is Windows-only: its types carry SupportedOSPlatform("windows")
+         and every call to them sits behind OperatingSystem.IsWindows(), so CA1416 holds for a Linux consumer. Plain
+         netX.0 rather than netX.0-windows because the oe-installer .NET tool references it and a .NET tool cannot
+         target a platform (NETSDK1146). .NET 10 (LTS) and .NET 11 applications both use it; the repository-wide
+         TargetFramework is cleared so that TargetFrameworks applies. -->
     <TargetFramework></TargetFramework>
     <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
     <!-- LibraryImport generates the msi.dll marshalling code, which needs unsafe blocks. -->
@@ -20,10 +22,6 @@
     <PackageTags>installer;msi;setup;eupl</PackageTags>
     <IsPackable>true</IsPackable>
   </PropertyGroup>
-
-  <ItemGroup>
-    <SupportedOSPlatform Include="windows" />
-  </ItemGroup>
 
   <ItemGroup>
     <InternalsVisibleTo Include="OmniEurope.Installer.Tests" />

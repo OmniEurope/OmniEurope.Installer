@@ -1,3 +1,4 @@
+using System.Runtime.Versioning;
 using System.Text;
 
 namespace OmniEurope.Installer.Msi;
@@ -6,6 +7,7 @@ namespace OmniEurope.Installer.Msi;
 /// An MSI database opened through msi.dll. Values bound to SQL parameters are <see cref="string"/>,
 /// <see cref="int"/>, <see cref="MsiStream"/> or <c>null</c> (SQL NULL).
 /// </summary>
+[SupportedOSPlatform("windows")]
 internal sealed class MsiDatabase : IMsiDatabaseWriter
 {
     private uint _handle;

@@ -1,3 +1,5 @@
+using System.Runtime.Versioning;
+
 namespace OmniEurope.Installer.Msi;
 
 /// <summary>
@@ -10,7 +12,7 @@ public sealed class MsiException : Exception
     /// <param name="operation">What was being done, for the message.</param>
     /// <param name="errorCode">The Win32 error code returned by msi.dll.</param>
     public MsiException(string operation, uint errorCode)
-        : base($"{operation} failed with Windows Installer error {errorCode}{LastErrorDetail()}")
+        : base($"{operation} failed with Windows Installer error {errorCode}{(OperatingSystem.IsWindows() ? LastErrorDetail() : ".")}")
     {
         ErrorCode = errorCode;
     }
@@ -18,6 +20,7 @@ public sealed class MsiException : Exception
     /// <summary>The Win32 error code returned by msi.dll.</summary>
     public uint ErrorCode { get; }
 
+    [SupportedOSPlatform("windows")]
     internal static void ThrowOnError(uint result, string operation)
     {
         if (result != MsiNative.Success)
@@ -26,6 +29,7 @@ public sealed class MsiException : Exception
         }
     }
 
+    [SupportedOSPlatform("windows")]
     private static string LastErrorDetail()
     {
         uint record = MsiNative.MsiGetLastErrorRecord();
@@ -45,6 +49,7 @@ public sealed class MsiException : Exception
         }
     }
 
+    [SupportedOSPlatform("windows")]
     private static string? FormatRecord(uint record)
     {
         uint length = 0;
