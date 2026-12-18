@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Globalization;
 using OmniEurope.Installer.Building;
 using OmniEurope.Installer.Compound;
@@ -135,6 +136,126 @@ public sealed class ManagedMsiReaderTests : IDisposable
             string sql = $"SELECT {string.Join(", ", columns.Select(column => $"`{column}`"))} FROM `{table.Name}`";
             ManagedMsiDatabaseWindowsTests.Sorted(reader.Select(table.Name, columns)).ShouldBe(ManagedMsiDatabaseWindowsTests.Sorted(expected.Query(sql)), table.Name);
         }
+    }
+
+    [WindowsFact]
+    public void A_string_longer_than_65535_bytes_written_by_msi_dll_is_read_with_every_later_string()
+    {
+        string path = _temp.Combine("long-string.msi");
+        string longText = string.Concat(Enumerable.Range(0, 7_000).Select(index => (index % 10_000).ToString("D10", CultureInfo.InvariantCulture)));
+        using (MsiDatabase database = MsiDatabase.Create(path))
+        {
+            database.SetCodepage(1252);
+            database.Execute("CREATE TABLE `Note` (`Id` CHAR(72) NOT NULL, `Text` LONGCHAR PRIMARY KEY `Id`)");
+            database.Execute("INSERT INTO `Note` (`Id`, `Text`) VALUES (?, ?)", "before", "a short string before");
+            database.Execute("INSERT INTO `Note` (`Id`, `Text`) VALUES (?, ?)", "long", longText);
+            database.Execute("INSERT INTO `Note` (`Id`, `Text`) VALUES (?, ?)", "after", "a short string after");
+            database.Commit();
+        }
+
+        byte[] pool;
+        using (FileStream raw = File.OpenRead(path))
+        {
+            pool = new Compound.CompoundFileReader(raw, path).ReadStream(MsiStreamNames.ForTable("_StringPool"))!;
+        }
+
+        using MsiDatabase expected = MsiDatabase.OpenReadOnly(path);
+        using FileStream stream = File.OpenRead(path);
+        ManagedMsiReader reader = ManagedMsiReader.Open(stream, path);
+
+        // msi.dll wrote the long string as a zero-length entry with a reference count followed by its 32-bit length.
+        LongEntryLengths(pool).ShouldBe([longText.Length]);
+        IReadOnlyList<string?[]> rows = reader.Select("Note", "Id", "Text");
+        ManagedMsiDatabaseWindowsTests.Sorted(rows).ShouldBe(ManagedMsiDatabaseWindowsTests.Sorted(expected.Query("SELECT `Id`, `Text` FROM `Note`")));
+        rows.Single(row => row[0] == "long")[1].ShouldBe(longText);
+        rows.Single(row => row[0] == "after")[1].ShouldBe("a short string after");
+    }
+
+    [Fact]
+    public void A_long_string_entry_of_a_crafted_pool_takes_one_id_and_keeps_the_later_ids_in_place()
+    {
+        string longText = new('x', 70_000);
+        byte[] file = CraftedDatabase(
+            [(1, 1), (2, 1), (4, 1), (0, 1), (70_000 & 0xFFFF, 70_000 >> 16), (0, 0), (5, 1)],
+            "TIdText" + longText + "after");
+        using var stream = new MemoryStream(file);
+
+        ManagedMsiReader reader = ManagedMsiReader.Open(stream, "crafted.msi");
+
+        string?[] row = reader.Select("T", "Id", "Text").ShouldHaveSingleItem();
+        row[0].ShouldBe("after");
+        row[1].ShouldBe(longText);
+    }
+
+    [Fact]
+    public void A_crafted_pool_that_ends_inside_a_long_string_entry_or_overruns_its_data_is_refused()
+    {
+        string longText = new('x', 70_000);
+        byte[][] damaged =
+        [
+            CraftedDatabase([(1, 1), (2, 1), (4, 1), (0, 1)], "TIdText"),
+            CraftedDatabase([(1, 1), (2, 1), (4, 1), (0, 1), (70_000 & 0xFFFF, 70_000 >> 16), (0, 0), (5, 1)], "TIdText" + longText),
+            CraftedDatabase([(1, 1), (2, 1), (4, 1), (0, 1), (0xFFFF, 0xFFFF)], "TIdText"),
+        ];
+
+        foreach (byte[] file in damaged)
+        {
+            using var stream = new MemoryStream(file);
+            Should.Throw<InvalidDataException>(() => ManagedMsiReader.Open(stream, "crafted.msi")).Message.ShouldContain("string");
+        }
+    }
+
+    // A database with one table T (Id, Text: string columns) and one row (Id = string 6, Text = string 4), its string
+    // pool made of the given raw (length, reference count) entries over the code page 1252 data.
+    private static byte[] CraftedDatabase((int Length, int References)[] entries, string data)
+    {
+        byte[] pool = new byte[4 + (4 * entries.Length)];
+        BinaryPrimitives.WriteUInt32LittleEndian(pool, 1252);
+        for (int index = 0; index < entries.Length; index++)
+        {
+            BinaryPrimitives.WriteUInt16LittleEndian(pool.AsSpan(4 + (4 * index)), (ushort)entries[index].Length);
+            BinaryPrimitives.WriteUInt16LittleEndian(pool.AsSpan(6 + (4 * index)), (ushort)entries[index].References);
+        }
+
+        // _Columns, column by column: Table (string 1 = T, twice), Number (1, 2), Name (strings 2 = Id, 3 = Text),
+        // Type (0x0D48, a string of 72 characters, twice); integers have their sign bit flipped.
+        ushort[] columns = [1, 1, 0x8001, 0x8002, 2, 3, 0x8D48, 0x8D48];
+        ushort[] table = [6, 4];
+        return CompoundFileWriterTests.Write(
+        [
+            new CompoundStream(MsiStreamNames.ForTable("_StringPool"), pool),
+            new CompoundStream(MsiStreamNames.ForTable("_StringData"), System.Text.Encoding.Latin1.GetBytes(data)),
+            new CompoundStream(MsiStreamNames.ForTable("_Columns"), Words(columns)),
+            new CompoundStream(MsiStreamNames.ForTable("T"), Words(table)),
+        ]);
+    }
+
+    private static byte[] Words(ushort[] words)
+    {
+        byte[] bytes = new byte[2 * words.Length];
+        for (int index = 0; index < words.Length; index++)
+        {
+            BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(2 * index), words[index]);
+        }
+
+        return bytes;
+    }
+
+    // The 32-bit lengths of the long string entries of a raw _StringPool (a zero length with a reference count, then
+    // the low and high words of the length).
+    private static List<long> LongEntryLengths(byte[] pool)
+    {
+        var lengths = new List<long>();
+        for (int offset = 4; offset + 8 <= pool.Length; offset += 4)
+        {
+            if (BinaryPrimitives.ReadUInt16LittleEndian(pool.AsSpan(offset)) == 0 && BinaryPrimitives.ReadUInt16LittleEndian(pool.AsSpan(offset + 2)) != 0)
+            {
+                lengths.Add(BinaryPrimitives.ReadUInt16LittleEndian(pool.AsSpan(offset + 4)) | ((long)BinaryPrimitives.ReadUInt16LittleEndian(pool.AsSpan(offset + 6)) << 16));
+                offset += 4;
+            }
+        }
+
+        return lengths;
     }
 
     private string WriteSample()
