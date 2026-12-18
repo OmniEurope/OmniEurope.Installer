@@ -1,5 +1,5 @@
 using OmniEurope.Installer.Building;
-using OmniEurope.Installer.Msi;
+using OmniEurope.Installer.Database;
 using OmniEurope.Installer.Product;
 
 namespace OmniEurope.Installer.Setup;
@@ -52,7 +52,9 @@ public static class SetupPackageBuilder
 
     internal static SetupConfig CreateConfig(ProductDefinition definition, SetupDefinition setup, string msiPath)
     {
-        using MsiDatabase msi = MsiDatabase.OpenReadOnly(msiPath);
+        // Read by the managed reader, so building the setup needs no Windows Installer (msi.dll) and runs on every platform.
+        using FileStream file = File.OpenRead(msiPath);
+        ManagedMsiReader msi = ManagedMsiReader.Open(file, msiPath);
         string upgradeCode = MsiNames.Format(definition.UpgradeCode);
         string? msiUpgradeCode = ReadProperty(msi, "UpgradeCode");
         if (msiUpgradeCode != upgradeCode)
@@ -85,15 +87,15 @@ public static class SetupPackageBuilder
         };
     }
 
-    private static string MainComponentId(MsiDatabase msi, string mainExecutable)
+    private static string MainComponentId(ManagedMsiReader msi, string mainExecutable)
     {
         string fileId = MsiNames.Identifier('f', mainExecutable.Replace('/', '\\'));
-        string? component = msi.Query("SELECT `Component_` FROM `File` WHERE `File` = ?", fileId).SingleOrDefault()?[0];
+        string? component = msi.Select("File", "File", "Component_").SingleOrDefault(row => row[0] == fileId)?[1];
         return component is null
             ? string.Empty
-            : msi.Query("SELECT `ComponentId` FROM `Component` WHERE `Component` = ?", component).Single()[0] ?? string.Empty;
+            : msi.Select("Component", "Component", "ComponentId").Single(row => row[0] == component)[1] ?? string.Empty;
     }
 
-    private static string? ReadProperty(MsiDatabase msi, string name) =>
-        msi.Query("SELECT `Value` FROM `Property` WHERE `Property` = ?", name).SingleOrDefault()?[0];
+    private static string? ReadProperty(ManagedMsiReader msi, string name) =>
+        msi.Select("Property", "Property", "Value").SingleOrDefault(row => row[0] == name)?[1];
 }

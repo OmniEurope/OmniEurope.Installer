@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
 
 // Every native library this assembly imports (msi.dll, kernel32) comes from System32 only, never from the
 // application folder or the current directory (DLL planting).
@@ -9,6 +10,7 @@ namespace OmniEurope.Installer.Msi;
 /// <summary>
 /// Windows Installer API (<c>msi.dll</c>, part of Windows). Handles are MSIHANDLE (32-bit unsigned).
 /// </summary>
+[SupportedOSPlatform("windows")]
 internal static partial class MsiNative
 {
     public const uint Success = 0;

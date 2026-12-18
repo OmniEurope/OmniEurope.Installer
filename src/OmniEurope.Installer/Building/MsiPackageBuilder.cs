@@ -1,9 +1,9 @@
-using System.Diagnostics;
 using System.Globalization;
 using System.Text.RegularExpressions;
 using OmniEurope.Installer.Cabinet;
 using OmniEurope.Installer.Database;
 using OmniEurope.Installer.Msi;
+using OmniEurope.Installer.Pe;
 using OmniEurope.Installer.Product;
 
 namespace OmniEurope.Installer.Building;
@@ -40,7 +40,7 @@ public static partial class MsiPackageBuilder
     /// <summary>Builds the MSI described by <paramref name="definition"/> for <paramref name="request"/>.</summary>
     /// <exception cref="InvalidDataException">The product definition is invalid.</exception>
     /// <exception cref="ArgumentException">The version is not a valid product version.</exception>
-    /// <exception cref="MsiException">Windows Installer rejected the database.</exception>
+    /// <exception cref="MsiException">Windows Installer rejected the database (only when msi.dll writes it, on Windows).</exception>
     /// <exception cref="PlatformNotSupportedException">msi.dll was asked for on another platform than Windows.</exception>
     public static MsiBuildResult Build(ProductDefinition definition, MsiBuildRequest request) =>
         Build(definition, request, BuildIdentity.New());
@@ -91,6 +91,11 @@ public static partial class MsiPackageBuilder
         if (engine == MsiDatabaseEngine.Managed)
         {
             return new ManagedMsiDatabaseFile(databasePath, Codepage);
+        }
+
+        if (!OperatingSystem.IsWindows())
+        {
+            throw new PlatformNotSupportedException("The Windows Installer database engine (msi.dll) needs Windows: use MsiDatabaseEngine.Managed or Automatic.");
         }
 
         MsiDatabase database = MsiDatabase.Create(databasePath);
@@ -161,16 +166,10 @@ public static partial class MsiPackageBuilder
         }
     }
 
-    /// <summary>The PE file version, or null for an unversioned file (Windows Installer then compares by date and hash).</summary>
+    /// <summary>The PE file version (read from the VERSIONINFO resource in managed code, on every platform), or null for an unversioned file (Windows Installer then compares by date and hash).</summary>
     internal static string? FileVersion(string path)
     {
-        FileVersionInfo info = FileVersionInfo.GetVersionInfo(path);
-        if (info.FileVersion is null)
-        {
-            return null;
-        }
-
-        return $"{info.FileMajorPart}.{info.FileMinorPart}.{info.FileBuildPart}.{info.FilePrivatePart}";
+        return VersionResource.ReadFileVersion(path);
     }
 
     private static Dictionary<uint, object> SummaryInformation(ProductDefinition definition, BuildIdentity identity)

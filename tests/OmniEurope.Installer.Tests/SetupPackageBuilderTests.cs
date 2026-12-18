@@ -7,22 +7,28 @@ namespace OmniEurope.Installer.Tests;
 
 public sealed class SetupPackageBuilderTests : IDisposable
 {
-    private static readonly string IconSource = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
     private static readonly string SetupHost = typeof(SetupPackageBuilderTests).Assembly.GetCustomAttributes(typeof(System.Reflection.AssemblyMetadataAttribute), false)
         .Cast<System.Reflection.AssemblyMetadataAttribute>().Single(attribute => attribute.Key == "SetupHost").Value!;
 
     private readonly TempFolder _temp = new();
+    private readonly string _icon;
+
+    public SetupPackageBuilderTests()
+    {
+        // A synthetic executable with an icon group of two images: the same on every platform.
+        _icon = Pe.IconResourcesTests.IconExecutable(_temp, "icon-source.exe");
+    }
 
     public void Dispose() => _temp.Dispose();
 
-    [WindowsFact]
+    [Fact]
     public void The_setup_carries_the_msi_license_and_configuration_after_the_host()
     {
         (ProductDefinition definition, string msi) = BuildMsi();
         string license = _temp.WriteFile("license.rtf", @"{\rtf1 License}"u8.ToArray());
         string output = _temp.Combine("out", "App-Setup.exe");
 
-        SetupPackageBuilder.Build(definition, new SetupBuildRequest(SetupHost, msi, license, IconSource, output));
+        SetupPackageBuilder.Build(definition, new SetupBuildRequest(SetupHost, msi, license, _icon, output));
 
         using var input = File.OpenRead(output);
         SetupPayload payload = SetupPayload.Read(input);
@@ -41,15 +47,15 @@ public sealed class SetupPackageBuilderTests : IDisposable
         File.ReadAllText(extractedLicense).ShouldBe(@"{\rtf1 License}");
     }
 
-    [WindowsFact]
+    [Fact]
     public void The_setup_shows_the_icon_of_the_product()
     {
         (ProductDefinition definition, string msi) = BuildMsi();
         string output = _temp.Combine("App-Setup.exe");
 
-        SetupPackageBuilder.Build(definition, new SetupBuildRequest(SetupHost, msi, null, IconSource, output));
+        SetupPackageBuilder.Build(definition, new SetupBuildRequest(SetupHost, msi, null, _icon, output));
 
-        var (expectedGroup, expectedImages) = IconResources.ReadFirstGroup(IconSource);
+        var (expectedGroup, expectedImages) = IconResources.ReadFirstGroup(_icon);
         var (group, images) = IconResources.ReadFirstGroup(output);
         group.ShouldBe(expectedGroup);
         images.Select(image => image.Data).ShouldBe(expectedImages.Select(image => image.Data));
@@ -57,7 +63,7 @@ public sealed class SetupPackageBuilderTests : IDisposable
         SetupPayload.Read(input).LicenseLength.ShouldBe(0);
     }
 
-    [WindowsFact]
+    [Fact]
     public void The_public_setup_builder_rejects_the_same_invalid_definition_as_json_without_writing_output()
     {
         (ProductDefinition valid, string msi) = BuildMsi();
@@ -72,19 +78,19 @@ public sealed class SetupPackageBuilderTests : IDisposable
         string output = _temp.Combine("out", "App-Setup.exe");
 
         Should.Throw<InvalidDataException>(() => ProductDefinition.Load(json)).Message.ShouldContain("installDirectory");
-        Should.Throw<InvalidDataException>(() => SetupPackageBuilder.Build(definition, new SetupBuildRequest(SetupHost, msi, null, IconSource, output)))
+        Should.Throw<InvalidDataException>(() => SetupPackageBuilder.Build(definition, new SetupBuildRequest(SetupHost, msi, null, _icon, output)))
             .Message.ShouldContain("installDirectory");
         File.Exists(output).ShouldBeFalse();
         Directory.Exists(Path.GetDirectoryName(output)).ShouldBeFalse();
     }
 
-    [WindowsFact]
+    [Fact]
     public void An_msi_of_another_product_is_refused()
     {
         (ProductDefinition definition, string msi) = BuildMsi();
         ProductDefinition other = definition with { UpgradeCode = Guid.NewGuid() };
 
-        Should.Throw<InvalidDataException>(() => SetupPackageBuilder.Build(other, new SetupBuildRequest(SetupHost, msi, null, IconSource, _temp.Combine("x.exe"))));
+        Should.Throw<InvalidDataException>(() => SetupPackageBuilder.Build(other, new SetupBuildRequest(SetupHost, msi, null, _icon, _temp.Combine("x.exe"))));
     }
 
     [Fact]
@@ -109,27 +115,16 @@ public sealed class SetupPackageBuilderTests : IDisposable
         Should.Throw<InvalidDataException>(() => SetupPayload.Read(input)).Message.ShouldContain("damaged");
     }
 
-    [WindowsFact]
-    public void An_icon_source_without_icon_or_resources_and_a_missing_target_are_refused()
-    {
-        string text = _temp.WriteFile("notes.txt", "not an executable"u8.ToArray());
-        string withoutIcon = Path.Combine(Environment.SystemDirectory, "kernel32.dll");
-
-        Should.Throw<InvalidOperationException>(() => IconResources.ReadFirstGroup(text)).Message.ShouldContain("Cannot read the resources");
-        Should.Throw<InvalidOperationException>(() => IconResources.ReadFirstGroup(withoutIcon)).Message.ShouldContain("has no icon");
-        Should.Throw<InvalidOperationException>(() => IconResources.Copy(IconSource, _temp.Combine("missing.exe"))).Message.ShouldContain("Cannot open");
-    }
-
-    [WindowsFact]
+    [Fact]
     public void A_definition_without_a_setup_section_is_refused()
     {
         (ProductDefinition definition, string msi) = BuildMsi();
 
-        Should.Throw<InvalidDataException>(() => SetupPackageBuilder.Build(definition with { Setup = null }, new SetupBuildRequest(SetupHost, msi, null, IconSource, _temp.Combine("x.exe"))))
+        Should.Throw<InvalidDataException>(() => SetupPackageBuilder.Build(definition with { Setup = null }, new SetupBuildRequest(SetupHost, msi, null, _icon, _temp.Combine("x.exe"))))
             .Message.ShouldContain("no 'setup' section");
     }
 
-    [WindowsFact]
+    [Fact]
     public void A_host_that_does_not_read_the_current_payload_format_is_refused_without_writing_output()
     {
         (ProductDefinition definition, string msi) = BuildMsi();
@@ -145,12 +140,13 @@ public sealed class SetupPackageBuilderTests : IDisposable
 
         found.ShouldBeGreaterThan(0);
         string olderHost = _temp.WriteFile("older-host.exe", host);
-        string notAHost = Path.Combine(Environment.SystemDirectory, "expand.exe");
+        // A real PE file that is not a setup host: the icon source of this test.
+        string notAHost = _icon;
 
         foreach (string candidate in new[] { olderHost, notAHost })
         {
             string output = _temp.Combine("out", Path.GetFileName(candidate));
-            Should.Throw<InvalidDataException>(() => SetupPackageBuilder.Build(definition, new SetupBuildRequest(candidate, msi, null, IconSource, output)))
+            Should.Throw<InvalidDataException>(() => SetupPackageBuilder.Build(definition, new SetupBuildRequest(candidate, msi, null, _icon, output)))
                 .Message.ShouldContain("OESETUP2");
             File.Exists(output).ShouldBeFalse();
             File.Exists(output + ".tmp").ShouldBeFalse();

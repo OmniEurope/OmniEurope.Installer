@@ -11,7 +11,8 @@ permissions:
 
 jobs:
   build-test:
-    # Windows only: the MSI is written and read through msi.dll, and the tests extract it with msiexec.
+    # Windows: the msi.dll database engine, the tests that need Windows (ACLs, registry, msiexec), the packages and the
+    # packed tool. The linux job below builds and tests the same code without any Windows component.
     runs-on: windows-2025
     timeout-minutes: 20
     env:
@@ -34,7 +35,7 @@ jobs:
         # global.json runs dotnet test on Microsoft.Testing.Platform: xunit.v3 is the runner.
         run: >-
           dotnet test --project tests/OmniEurope.Installer.Tests/OmniEurope.Installer.Tests.csproj
-          --framework net11.0-windows
+          --framework net11.0
           --configuration Release --no-build --no-progress
           --coverlet
           --report-trx --report-trx-filename tests.trx --results-directory artifacts/tests
@@ -46,7 +47,7 @@ jobs:
         # The same suite on the other runtime the packages support; coverage is measured once, on .NET 11.
         run: >-
           dotnet test --project tests/OmniEurope.Installer.Tests/OmniEurope.Installer.Tests.csproj
-          --framework net10.0-windows
+          --framework net10.0
           --configuration Release --no-build --no-progress
           --report-trx --report-trx-filename tests-net10.trx --results-directory artifacts/tests-net10
       - name: Verify .NET 10 test results
@@ -79,6 +80,43 @@ jobs:
           name: nuget-package
           path: artifacts/packages
           if-no-files-found: error
+
+  linux:
+    # The library and the tool run on Linux: the build is warning free (CA1416 included), the unit tests run (the ones
+    # that need Windows are reported as skipped), and an MSI built there is read back with msitools, an independent reader.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        with:
+          global-json-file: global.json
+      - name: Restore
+        run: dotnet restore OmniEurope.Installer.slnx
+      - name: Build
+        run: dotnet build OmniEurope.Installer.slnx --configuration Release --no-restore
+      - name: Unit tests
+        run: >-
+          dotnet test --project tests/OmniEurope.Installer.Tests/OmniEurope.Installer.Tests.csproj
+          --framework net11.0
+          --configuration Release --no-build --no-progress
+          --report-trx --report-trx-filename tests.trx --results-directory artifacts/tests
+      - name: Verify test results
+        shell: pwsh
+        run: ./.github/scripts/verify-test-results.ps1 -ResultsDirectory artifacts/tests -ReportName tests.trx
+      - name: Build an MSI on Linux and read it with msitools
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes msitools
+          tool=src/OmniEurope.Installer.Tool/bin/Release/net11.0
+          mkdir -p artifacts/publish
+          cp src/OmniEurope.Installer.Setup/bin/Release/net472/OmniEurope.Installer.Setup.exe artifacts/publish/SampleApp.exe
+          cp "$tool/oe-installer.dll" artifacts/publish/oe-installer.dll
+          dotnet "$tool/oe-installer.dll" msi --definition tests/OmniEurope.Installer.Tests/Samples/product.json --source artifacts/publish --version 1.0.0 --output artifacts/sample.msi
+          msiinfo export artifacts/sample.msi Property | grep -E '^(ProductVersion|ProductName)'
+          msiextract -C artifacts/extracted artifacts/sample.msi
+          cmp artifacts/publish/oe-installer.dll "artifacts/extracted/OmniEurope/Sample App/oe-installer.dll"
+          cmp artifacts/publish/SampleApp.exe "artifacts/extracted/OmniEurope/Sample App/SampleApp.exe"
 
   integration:
     # GitHub's Windows runners are disposable and run as administrator: the setup executable is run for

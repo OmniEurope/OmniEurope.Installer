@@ -7,27 +7,31 @@ namespace OmniEurope.Installer.Tests;
 public sealed class ToolCliTests : IDisposable
 {
     private readonly TempFolder _temp = new();
+    private string? _icon;
     private static string Tool => Metadata("InstallerTool");
     private static string Host => Metadata("SetupHost");
     private static string Definition => Path.Combine(AppContext.BaseDirectory, "Samples", "product.json");
 
+    // A synthetic executable with an icon, the same on every platform.
+    private string Icon => _icon ??= Pe.IconResourcesTests.IconExecutable(_temp, "icon-source.exe");
+
     public void Dispose() => _temp.Dispose();
 
-    [WindowsFact]
+    [Fact]
     public void A_misspelled_license_option_is_refused_before_writing_a_setup()
     {
         string msi = BuildMsi();
         string output = _temp.Combine("rejected.exe");
 
         (int code, string text) = Run("setup", "--definition", Definition, "--msi", msi, "--host", Host,
-            "--icon", Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), "--licence", _temp.Combine("missing.rtf"), "--output", output);
+            "--icon", Icon, "--licence", _temp.Combine("missing.rtf"), "--output", output);
 
         code.ShouldBe(2, text);
         text.ShouldContain("Unknown option: --licence");
         File.Exists(output).ShouldBeFalse();
     }
 
-    [WindowsFact]
+    [Fact]
     public void Valid_msi_and_setup_commands_carry_the_requested_license()
     {
         string msi = BuildMsi();
@@ -35,7 +39,7 @@ public sealed class ToolCliTests : IDisposable
         string output = _temp.Combine("valid.exe");
 
         (int code, string text) = Run("setup", "--definition", Definition, "--msi", msi, "--host", Host,
-            "--icon", Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), "--license", license, "--output", output);
+            "--icon", Icon, "--license", license, "--output", output);
 
         code.ShouldBe(0, text);
         using var input = File.OpenRead(output);
@@ -47,7 +51,7 @@ public sealed class ToolCliTests : IDisposable
         File.ReadAllBytes(extracted).ShouldBe(File.ReadAllBytes(license));
     }
 
-    [WindowsFact]
+    [Fact]
     public void Setup_without_host_uses_the_host_bundled_next_to_the_tool()
     {
         File.Exists(Path.Combine(Path.GetDirectoryName(Tool)!, SetupHostLocator.BundledFileName)).ShouldBeTrue();
@@ -55,7 +59,7 @@ public sealed class ToolCliTests : IDisposable
         string output = _temp.Combine("bundled.exe");
 
         (int code, string text) = Run("setup", "--definition", Definition, "--msi", msi,
-            "--icon", Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), "--output", output);
+            "--icon", Icon, "--output", output);
 
         code.ShouldBe(0, text);
         using var input = File.OpenRead(output);
@@ -99,7 +103,7 @@ public sealed class ToolCliTests : IDisposable
         string msi = BuildMsi();
         string output = _temp.Combine("tampered.exe");
         (int code, string text) = Run("setup", "--definition", Definition, "--msi", msi, "--host", Host,
-            "--icon", Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), "--output", output);
+            "--icon", Icon, "--output", output);
         code.ShouldBe(0, text);
         using (var file = new FileStream(output, FileMode.Open, FileAccess.ReadWrite))
         {
@@ -123,7 +127,7 @@ public sealed class ToolCliTests : IDisposable
         string msi = BuildMsi();
         string output = _temp.Combine("malformed-path.exe");
         (int code, string text) = Run("setup", "--definition", Definition, "--msi", msi, "--host", Host,
-            "--icon", Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), "--output", output);
+            "--icon", Icon, "--output", output);
         code.ShouldBe(0, text);
 
         // .NET Framework refuses '|' in a path (ArgumentException) after the payload is read, before any MSI operation:
@@ -138,7 +142,8 @@ public sealed class ToolCliTests : IDisposable
     {
         string source = _temp.Combine("publish");
         Directory.CreateDirectory(source);
-        File.Copy(Path.Combine(Environment.SystemDirectory, "expand.exe"), Path.Combine(source, "SampleApp.exe"));
+        // The main executable: a real PE file with a version resource, on every platform.
+        File.Copy(Host, Path.Combine(source, "SampleApp.exe"));
         string output = _temp.Combine("sample.msi");
         (int code, string text) = Run("msi", "--definition", Definition, "--source", source, "--version", "1.0.0", "--output", output);
         code.ShouldBe(0, text);
