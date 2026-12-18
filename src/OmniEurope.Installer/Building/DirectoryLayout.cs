@@ -48,9 +48,9 @@ internal sealed class DirectoryLayout
             return id;
         }
 
-        string parent = ForSourceDirectory(SourceTree.ParentOf(relativeDirectory));
+        string parent = ForSourceDirectory(MsiPath.ParentOf(relativeDirectory));
         id = MsiNames.Identifier('d', "source:" + relativeDirectory);
-        Add(id, parent, SourceTree.NameOf(relativeDirectory));
+        Add(id, parent, MsiPath.NameOf(relativeDirectory));
         _sourceDirectories[relativeDirectory] = id;
         return id;
     }

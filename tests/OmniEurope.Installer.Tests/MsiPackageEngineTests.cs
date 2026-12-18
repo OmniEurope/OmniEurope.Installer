@@ -60,7 +60,7 @@ public sealed class MsiPackageEngineTests : IDisposable
     {
         string relative = Path.Combine("wwwroot", "css", "app.css");
 
-        SourceTree.ToMsiPath(relative).ShouldBe(@"wwwroot\css\app.css");
+        MsiPath.ToMsiPath(relative).ShouldBe(@"wwwroot\css\app.css");
         var file = new SourceFile(@"wwwroot\css\app.css", "unused", 1);
         file.RelativeDirectory.ShouldBe(@"wwwroot\css");
         file.Name.ShouldBe("app.css");

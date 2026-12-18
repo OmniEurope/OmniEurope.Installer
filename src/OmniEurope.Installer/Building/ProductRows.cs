@@ -108,10 +108,12 @@ internal sealed class ProductRows
             WriteRegistryValue(database, keyPath, RootInstallation, shortcut.RegistryKey, shortcut.RegistryName, "#1", shortcut.Id);
             // Windows Installer appends ".lnk" itself.
             string name = MsiNames.FileName(shortcut.Name, directories.ShortNames(directory));
-            shortcuts.Execute(shortcut.Id + "_Shortcut", directory, name, shortcut.Id, target, shortcut.Description, _iconName, 0, DirectoryLayout.InstallFolder);
+            string shortcutKey = shortcut.Id + "_Shortcut";
+            shortcuts.Execute(shortcutKey, directory, name, shortcut.Id, target, shortcut.Description, _iconName, 0, DirectoryLayout.InstallFolder);
             if (shortcut.Folder is not null)
             {
-                removals.Execute(shortcut.Id + "_Folder", shortcut.Id, null, directory, RemoveOnUninstall);
+                string removalKey = shortcut.Id + "_Folder";
+                removals.Execute(removalKey, shortcut.Id, null, directory, RemoveOnUninstall);
             }
         }
     }

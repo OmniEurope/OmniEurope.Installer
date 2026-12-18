@@ -14,7 +14,7 @@ internal static partial class ProductDefinitionValidator
         "OE_UPGRADE_DETECTED", "OE_DOWNGRADE_DETECTED",
     };
 
-    public static void Validate(ProductDefinition definition, string source)
+    public static void Validate(IProductDescription definition, string source)
     {
         var errors = new List<string>();
         ValidateIdentity(errors, definition);
@@ -34,7 +34,7 @@ internal static partial class ProductDefinitionValidator
         }
     }
 
-    private static void ValidateIdentity(List<string> errors, ProductDefinition definition)
+    private static void ValidateIdentity(List<string> errors, IProductDescription definition)
     {
         Require(errors, !string.IsNullOrWhiteSpace(definition.Name), "name is empty");
         Require(errors, !string.IsNullOrWhiteSpace(definition.Manufacturer), "manufacturer is empty");
@@ -169,7 +169,7 @@ internal static partial class ProductDefinitionValidator
     /// The MSI database is written with code page 1252, so any text stored in it must be representable there;
     /// anything else would be stored as U+007F (DEL), silently.
     /// </summary>
-    private static void ValidateCodePage(List<string> errors, ProductDefinition definition)
+    private static void ValidateCodePage(List<string> errors, IProductDescription definition)
     {
         void Check(string field, string? text) => RequireCodePage(errors, field, text);
 

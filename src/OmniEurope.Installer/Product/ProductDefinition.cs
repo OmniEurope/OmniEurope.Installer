@@ -7,7 +7,7 @@ namespace OmniEurope.Installer.Product;
 /// What an MSI installs: the product identity, where its published files go, and the shortcuts and
 /// registry values that come with them. Loaded from a JSON file with <see cref="Load"/>.
 /// </summary>
-public sealed record ProductDefinition
+public sealed record ProductDefinition : IProductDescription
 {
     private static readonly JsonSerializerOptions JsonOptions = new()
     {

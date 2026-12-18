@@ -53,7 +53,7 @@ public static partial class MsiPackageBuilder
         MsiDatabaseEngine engine = ResolveEngine(request.DatabaseEngine, OperatingSystem.IsWindows());
         IReadOnlyList<SourceFile> files = SourceTree.Collect(request.SourceDirectory, definition.Exclude);
         ProductDefinitionValidator.ValidatePublishedNames(files.Select(file => file.RelativePath), request.SourceDirectory);
-        SourceFile mainExecutable = files.FirstOrDefault(file => string.Equals(file.RelativePath, definition.MainExecutable.Replace('/', SourceTree.Separator), StringComparison.OrdinalIgnoreCase))
+        SourceFile mainExecutable = files.FirstOrDefault(file => string.Equals(file.RelativePath, definition.MainExecutable.Replace('/', MsiPath.Separator), StringComparison.OrdinalIgnoreCase))
             ?? throw new FileNotFoundException($"Main executable '{definition.MainExecutable}' is not in {request.SourceDirectory}.");
 
         string outputPath = Path.GetFullPath(request.OutputPath);

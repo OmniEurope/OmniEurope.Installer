@@ -25,9 +25,9 @@ internal static class MsiStreamNames
 
     /// <summary>Refuses a stream name that does not fit the 31 UTF-16 units of a compound file name once packed.</summary>
     public static string Checked(string packedName, string plainName) =>
-        packedName.Length <= CompoundFileWriter.MaxNameLength
+        packedName.Length <= CompoundFormat.MaxNameLength
             ? packedName
-            : throw new ArgumentException($"The stream name '{plainName}' packs to {packedName.Length} units; a compound file name holds {CompoundFileWriter.MaxNameLength}.", nameof(plainName));
+            : throw new ArgumentException($"The stream name '{plainName}' packs to {packedName.Length} units; a compound file name holds {CompoundFormat.MaxNameLength}.", nameof(plainName));
 
     /// <summary>The name <paramref name="name"/> packed two characters to a unit; every character other than the alphabet's stays as is.</summary>
     public static string Pack(string name)
