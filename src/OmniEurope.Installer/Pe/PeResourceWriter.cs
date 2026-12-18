@@ -23,10 +23,18 @@ internal static class PeResourceWriter
     private const string RetiredSectionName = ".rsrc0";
 
     /// <summary>Returns <paramref name="file"/> with its resources replaced by <paramref name="resources"/>.</summary>
-    /// <exception cref="InvalidDataException">The file is not a PE file, or has no room for a new section header.</exception>
+    /// <exception cref="InvalidDataException">
+    /// The file is not a PE file, has fewer than the 5 data directories whose resource and certificate entries are
+    /// patched, has a debug directory outside its section, or has no room for a new section header.
+    /// </exception>
     public static byte[] Replace(byte[] file, ResourceTree resources, string description)
     {
         PeImage image = PeImage.Parse(new MemoryStream(file), description);
+        if (!image.HasCertificateDirectory)
+        {
+            throw new InvalidDataException($"{description} declares {image.DataDirectoryCount} data directories: the resource and certificate entries need at least 5.");
+        }
+
         int own = OwnSectionIndex(image);
         bool replaceInPlace = own >= 0 && IsLastSection(image, own);
         if (!replaceInPlace && !HasRoomForSectionHeader(image))
@@ -105,6 +113,11 @@ internal static class PeResourceWriter
         int headers = image.Headers.PEHeader.SizeOfHeaders;
         var sections = image.Headers.SectionHeaders;
         int firstVirtual = sections.Length == 0 ? int.MaxValue : sections.Min(section => section.VirtualAddress);
+        if (headers > file.Length)
+        {
+            throw new InvalidDataException($"{image.Description} declares headers longer than the file.");
+        }
+
         if (headers + growth > firstVirtual)
         {
             throw new InvalidDataException($"{image.Description} has no room in its headers for a new section.");
@@ -132,20 +145,32 @@ internal static class PeResourceWriter
         return grown;
     }
 
+    // The debug table must lie inside the raw data of its section, and each raw data pointer inside the original file.
     private static void MoveDebugEntries(PeImage image, byte[] grown, int growth)
     {
         var debug = image.Headers.PEHeader!.DebugTableDirectory;
-        SectionHeader? holder = debug.Size == 0 ? null : image.SectionAt((uint)debug.RelativeVirtualAddress);
+        SectionHeader? holder = !image.HasDebugDirectory || debug.Size == 0 ? null : image.SectionAt((uint)debug.RelativeVirtualAddress);
         if (holder is not { } section)
         {
             return;
         }
 
-        int table = section.PointerToRawData + (debug.RelativeVirtualAddress - section.VirtualAddress) + growth;
+        long offset = (long)(uint)debug.RelativeVirtualAddress - (uint)section.VirtualAddress;
+        long table = section.PointerToRawData + offset + growth;
+        if (offset + (uint)debug.Size > section.SizeOfRawData || table + (uint)debug.Size > grown.Length)
+        {
+            throw new InvalidDataException($"{image.Description}: the debug directory lies outside the raw data of its section.");
+        }
+
         for (int entry = 0; entry + DebugEntrySize <= debug.Size; entry += DebugEntrySize)
         {
-            int pointer = table + entry + DebugRawDataPointer;
+            int pointer = (int)table + entry + DebugRawDataPointer;
             uint value = BinaryPrimitives.ReadUInt32LittleEndian(grown.AsSpan(pointer));
+            if (value > grown.Length - growth)
+            {
+                throw new InvalidDataException($"{image.Description}: a debug entry points past the end of the file.");
+            }
+
             if (value != 0)
             {
                 BinaryPrimitives.WriteUInt32LittleEndian(grown.AsSpan(pointer), value + (uint)growth);
