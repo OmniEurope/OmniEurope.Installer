@@ -23,7 +23,7 @@ public sealed class FixtureProduct : IDisposable
     public const string MainExecutable = "FixtureApp.exe";
     public const string DataFile = "data.txt";
     public const string SettingsKey = @"Software\OmniEurope\InstallerFixture\Installer";
-    public const string OptInVariable = "OE_INSTALLER_INTEGRATION";
+    public const string OptInVariable = IsolatedMachine.OptInVariable;
 
     private const string UninstallKey = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall";
     private const string LegacyEntryName = "OmniEurope.Installer.Fixture.FormerBundle";

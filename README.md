@@ -162,10 +162,38 @@ files. Both jobs reject missing, empty or unsuccessful TRX results.
 A second job runs `tests/OmniEurope.Installer.IntegrationTests`: the setup executable is run for real, quietly, on a
 throwaway fixture product (install, then uninstall leaving no file, folder, shortcut, entry or setting; update to a
 single entry; refused downgrade; running application closed; former setup entry removed; file held by another
-program giving `3010` without restart). These tests install on the machine:
-they run only with `OE_INSTALLER_INTEGRATION=1` on Windows and fail without administrator rights, and are meant for a
-disposable machine. Without the opt-in, or on another platform, they are reported as skipped with that reason (never as
-passed).
+program giving `3010` without restart). These tests install on the machine, so they never run on a developer
+machine or a plain build agent: see "Tests that install" below. Without the isolation, or on another platform, they are
+reported as skipped with their reason (never as passed).
+
+### Tests that install
+
+A test that installs, or that hands work to the Windows Installer service of the machine (the integration scenarios, and
+the unit test that cross-checks the administrative image against a real `msiexec /a`), carries the trait
+`Category=Isolated` and runs only when both conditions hold:
+
+1. `OE_INSTALLER_INTEGRATION=1` (the opt-in), on Windows;
+2. a proof that the machine is disposable: the Windows Sandbox account (`WDAGUtilityAccount`), a GitHub-hosted runner
+   (`GITHUB_ACTIONS=true` and `RUNNER_ENVIRONMENT=github-hosted`), or `OE_INSTALLER_DISPOSABLE_MACHINE=1` set in
+   the image of a throwaway virtual machine or container, never in the profile of a working PC.
+
+The opt-in alone is refused. Everywhere else the tests are reported as skipped with that reason, and the default
+`dotnet test` of the unit project installs nothing: the administrative image is also proved without the service
+(`The_administrative_image_laid_without_the_installer_service_holds_every_file_unchanged`). The integration scenarios
+need administrator rights on top.
+
+To run them, start a throwaway Windows (Windows Sandbox, or a VM reverted after the run), build the solution, then:
+
+```powershell
+$env:OE_INSTALLER_INTEGRATION = '1'      # Windows Sandbox and GitHub-hosted runners need nothing more
+$env:OE_INSTALLER_DISPOSABLE_MACHINE = '1'   # a throwaway VM or container only
+dotnet test --project tests/OmniEurope.Installer.IntegrationTests/OmniEurope.Installer.IntegrationTests.csproj
+dotnet test --project tests/OmniEurope.Installer.Tests/OmniEurope.Installer.Tests.csproj --filter-trait "Category=Isolated"
+```
+
+A guard test (`HostInstallGuardTests`) fails the default suite when a test reaches `msiexec` or
+`MsiInstallProduct` without `IsolatedMachineFact`, or when a test of the integration project is not an
+`IntegrationFact`.
 
 The package is Windows only (`msi.dll`, ACLs, Windows paths): on another platform the unit tests that need Windows are
 likewise reported as skipped, with the reason `Needs Windows`; the others still run.

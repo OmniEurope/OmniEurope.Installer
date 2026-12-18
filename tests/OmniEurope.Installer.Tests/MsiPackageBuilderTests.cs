@@ -72,7 +72,10 @@ public sealed class MsiPackageBuilderTests : IDisposable
         database.GetSummaryProperty(1).ShouldBe(1252);
     }
 
-    [WindowsFact]
+    // msiexec /a hands the work to the Windows Installer service of the machine (it logs an installation of the product
+    // in the Application event log, and can fail on an account that cannot reach the service). So it never runs on a
+    // developer machine: only where IsolatedMachine allows it. The next test proves the same image without the service.
+    [IsolatedMachineFact]
     public void An_administrative_install_extracts_every_file_unchanged()
     {
         MsiBuildResult result = Build("1.2.3");

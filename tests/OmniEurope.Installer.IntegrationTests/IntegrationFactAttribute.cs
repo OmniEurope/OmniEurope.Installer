@@ -1,24 +1,25 @@
 using System.Runtime.CompilerServices;
+using Xunit.v3;
 using OmniEurope.Installer.Tests;
 
 namespace OmniEurope.Installer.IntegrationTests;
 
 /// <summary>
-/// The condition behind <see cref="IntegrationFactAttribute"/>: a Windows machine on which the user opted in with
-/// <see cref="FixtureProduct.OptInVariable"/>=1 (CI, Windows Sandbox). Opting in without administrator rights is not
-/// a reason to skip: the fixture then fails the run, because the opt-in states that this machine is disposable.
+/// The condition behind <see cref="IntegrationFactAttribute"/>: a Windows machine that opted in with
+/// <see cref="FixtureProduct.OptInVariable"/>=1 and proves it is disposable (<see cref="IsolatedMachine.Decide"/>:
+/// CI runner, Windows Sandbox, or a throwaway VM that sets <see cref="IsolatedMachine.DisposableVariable"/>=1). Opting in
+/// without administrator rights is not a reason to skip: the fixture then fails the run, because the opt-in states that
+/// this machine is disposable.
 /// </summary>
 public static class IntegrationOptIn
 {
-    public const string Reason =
-        $"Installs a product machine-wide and needs Windows: set {FixtureProduct.OptInVariable}=1 on a disposable Windows machine (CI, Windows Sandbox) to run it.";
+    public const string Reason = IsolatedMachine.Reason;
 
-    public static bool IsEnabled =>
-        WindowsOnly.IsWindows && Environment.GetEnvironmentVariable(FixtureProduct.OptInVariable) == "1";
+    public static bool IsEnabled => IsolatedMachine.IsEnabled;
 }
 
-/// <summary>A scenario that really installs the fixture: reported as skipped, with its reason, unless opted in on Windows.</summary>
-public sealed class IntegrationFactAttribute : FactAttribute
+/// <summary>A scenario that really installs the fixture: reported as skipped, with its reason, unless on an isolated Windows machine.</summary>
+public sealed class IntegrationFactAttribute : FactAttribute, ITraitAttribute
 {
     public IntegrationFactAttribute([CallerFilePath] string? sourceFilePath = null, [CallerLineNumber] int sourceLineNumber = -1)
         : base(sourceFilePath, sourceLineNumber)
@@ -27,4 +28,7 @@ public sealed class IntegrationFactAttribute : FactAttribute
         SkipUnless = nameof(IntegrationOptIn.IsEnabled);
         SkipType = typeof(IntegrationOptIn);
     }
+
+    public IReadOnlyCollection<KeyValuePair<string, string>> GetTraits() =>
+        [new KeyValuePair<string, string>("Category", "Isolated")];
 }
