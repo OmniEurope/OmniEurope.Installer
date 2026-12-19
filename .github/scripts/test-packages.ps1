@@ -6,7 +6,7 @@ param(
 )
 
 # Checks the content of the two NuGet packages before they are uploaded as an artifact or pushed to nuget.org:
-# the library package and the oe-installer tool package (which bundles the setup host).
+# the library package and the lyra-installer tool package (which bundles the setup host).
 
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.IO.Compression.FileSystem
@@ -42,8 +42,8 @@ $packages = @(Get-ChildItem -LiteralPath $PackageDirectory -Filter '*.nupkg' -Fi
 $symbols = @(Get-ChildItem -LiteralPath $PackageDirectory -Filter '*.snupkg' -File)
 
 $expected = @(
-    @{ Id = 'OmniEurope.Installer'; Entries = @('lib/net10.0/OmniEurope.Installer.dll', 'lib/net10.0/OmniEurope.Installer.xml', 'lib/net11.0/OmniEurope.Installer.dll', 'lib/net11.0/OmniEurope.Installer.xml', 'README.md') },
-    @{ Id = 'OmniEurope.Installer.Tool'; Entries = @('tools/net10.0/any/oe-installer.dll', 'tools/net10.0/any/DotnetToolSettings.xml', 'tools/net10.0/any/OmniEurope.Installer.Setup.exe', 'tools/net11.0/any/oe-installer.dll', 'tools/net11.0/any/DotnetToolSettings.xml', 'tools/net11.0/any/OmniEurope.Installer.Setup.exe', 'README.md') }
+    @{ Id = 'LyraEuropa.Installer'; Entries = @('lib/net10.0/LyraEuropa.Installer.dll', 'lib/net10.0/LyraEuropa.Installer.xml', 'lib/net11.0/LyraEuropa.Installer.dll', 'lib/net11.0/LyraEuropa.Installer.xml', 'README.md') },
+    @{ Id = 'LyraEuropa.Installer.Tool'; Entries = @('tools/net10.0/any/lyra-installer.dll', 'tools/net10.0/any/DotnetToolSettings.xml', 'tools/net10.0/any/LyraEuropa.Installer.Setup.exe', 'tools/net11.0/any/lyra-installer.dll', 'tools/net11.0/any/DotnetToolSettings.xml', 'tools/net11.0/any/LyraEuropa.Installer.Setup.exe', 'README.md') }
 )
 
 if ($packages.Count -ne $expected.Count) {

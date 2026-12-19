@@ -17,12 +17,12 @@ try {
     $sid = $identity.User.Value
 } finally { $identity.Dispose() }
 
-$name = 'OmniEurope Installer Fixture'
-$installFolder = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Programs/OmniEurope.Tests/Fixture'
-$machineFolder = Join-Path ([Environment]::GetFolderPath('ProgramFiles')) 'OmniEurope.Tests/Fixture'
+$name = 'LyraEuropa Installer Fixture'
+$installFolder = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Programs/LyraEuropa.Tests/Fixture'
+$machineFolder = Join-Path ([Environment]::GetFolderPath('ProgramFiles')) 'LyraEuropa.Tests/Fixture'
 $shortcut = Join-Path ([Environment]::GetFolderPath('Programs')) ($name + '/' + $name + '.lnk')
-$settings = 'HKCU:\Software\OmniEurope\InstallerFixture\Installer'
-$machineSettings = 'HKLM:\Software\OmniEurope\InstallerFixture\Installer'
+$settings = 'HKCU:\Software\LyraEuropa\InstallerFixture\Installer'
+$machineSettings = 'HKLM:\Software\LyraEuropa\InstallerFixture\Installer'
 # A function unrolls its output and Windows PowerShell has no Count on a single object: callers wrap it in @().
 # Windows Installer can write a per-user product's entry under HKLM: the hive of the entry says nothing of the context.
 function Get-FixtureEntry {

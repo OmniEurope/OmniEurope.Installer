@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: EUPL-1.2 -->
-# OmniEurope.Installer
+# LyraEuropa.Installer
 
 Builds Windows Installer packages (MSI) and setup executables for desktop applications, from a published
 application folder and a short JSON product description. Licensed under EUPL-1.2.
@@ -32,23 +32,23 @@ A product is described in JSON (comments allowed, unknown fields rejected):
 ```jsonc
 {
   "name": "Sample App",
-  "manufacturer": "OmniEurope",
+  "manufacturer": "LyraEuropa",
   "upgradeCode": "3B8E2F14-6C0D-4A7B-9E51-2D4C7A9F0B63",   // never changes between versions
   "mainExecutable": "SampleApp.exe",
-  "installDirectory": ["OmniEurope", "Sample App"],         // under Program Files
+  "installDirectory": ["LyraEuropa", "Sample App"],         // under Program Files
   "downgradeErrorMessage": "A newer version of Sample App is already installed.",
   "properties": { "INSTALL_DESKTOP_SHORTCUT": "1" },        // public properties and their defaults
   "shortcuts": [
     {
       "id": "DesktopShortcut", "location": "Desktop", "name": "Sample App",
       "condition": "INSTALL_DESKTOP_SHORTCUT",
-      "registryKey": "Software\\OmniEurope\\SampleApp", "registryName": "DesktopShortcut"
+      "registryKey": "Software\\LyraEuropa\\SampleApp", "registryName": "DesktopShortcut"
     }
   ],
   "registryComponents": [
     {
       // Records the choices so that the next setup run (update, repair) starts from them.
-      "id": "InstallerSettings", "root": "Installation", "key": "Software\\OmniEurope\\SampleApp\\Installer",
+      "id": "InstallerSettings", "root": "Installation", "key": "Software\\LyraEuropa\\SampleApp\\Installer",
       "values": [
         { "name": "InstallFolder", "type": "String", "value": "[INSTALLFOLDER]" },
         { "name": "DesktopShortcut", "type": "String", "value": "[INSTALL_DESKTOP_SHORTCUT]" }
@@ -56,7 +56,7 @@ A product is described in JSON (comments allowed, unknown fields rejected):
     }
   ],
   "setup": {                                                // wizard of the setup executable
-    "settingsKey": "Software\\OmniEurope\\SampleApp\\Installer",
+    "settingsKey": "Software\\LyraEuropa\\SampleApp\\Installer",
     "options": [
       { "property": "INSTALL_DESKTOP_SHORTCUT", "settingName": "DesktopShortcut",
         "labelFr": "Créer un raccourci sur le bureau", "labelEn": "Create desktop shortcut" }
@@ -65,7 +65,7 @@ A product is described in JSON (comments allowed, unknown fields rejected):
 }
 ```
 
-A complete example is [tests/OmniEurope.Installer.Tests/Samples/product.json](tests/OmniEurope.Installer.Tests/Samples/product.json).
+A complete example is [tests/LyraEuropa.Installer.Tests/Samples/product.json](tests/LyraEuropa.Installer.Tests/Samples/product.json).
 
 | Field | Meaning |
 |---|---|
@@ -88,33 +88,33 @@ A complete example is [tests/OmniEurope.Installer.Tests/Samples/product.json](te
 
 Two NuGet packages are published (see [docs/publishing.md](docs/publishing.md)):
 
-- `OmniEurope.Installer.Tool`: the `oe-installer` .NET tool, with the setup host bundled. Runs on Windows and
+- `LyraEuropa.Installer.Tool`: the `lyra-installer` .NET tool, with the setup host bundled. Runs on Windows and
   Linux with the .NET 10 or .NET 11 runtime (the MSI and the setup it builds install on Windows only).
-- `OmniEurope.Installer`: the library (`net10.0` and `net11.0`), for code that builds packages itself.
+- `LyraEuropa.Installer`: the library (`net10.0` and `net11.0`), for code that builds packages itself.
 
 A local tool manifest is recommended, so that every machine builds with the same pinned version:
 
 ```powershell
 dotnet new tool-manifest
-dotnet tool install OmniEurope.Installer.Tool --version 1.0.0
-dotnet tool run oe-installer
+dotnet tool install LyraEuropa.Installer.Tool --version 1.0.0
+dotnet tool run lyra-installer
 ```
 
-A global install also works: `dotnet tool install --global OmniEurope.Installer.Tool --version 1.0.0`.
+A global install also works: `dotnet tool install --global LyraEuropa.Installer.Tool --version 1.0.0`.
 
 ## Building a package
 
-The `oe-installer` tool (`src/OmniEurope.Installer.Tool`) builds the MSI, then the setup executable:
+The `lyra-installer` tool (`src/LyraEuropa.Installer.Tool`) builds the MSI, then the setup executable:
 
 ```powershell
-oe-installer msi   --definition product.json --source <published folder> --version 1.2.3 --output App-1.2.3.msi
-oe-installer setup --definition product.json --msi App-1.2.3.msi `
+lyra-installer msi   --definition product.json --source <published folder> --version 1.2.3 --output App-1.2.3.msi
+lyra-installer setup --definition product.json --msi App-1.2.3.msi `
                    --icon <published folder>\App.exe `
-                   [--host <OmniEurope.Installer.Setup.exe>] [--license License.rtf] --output App-1.2.3-Setup.exe
+                   [--host <LyraEuropa.Installer.Setup.exe>] [--license License.rtf] --output App-1.2.3-Setup.exe
 ```
 
 `--icon` is the executable whose icon the setup shows. `--host` is the setup host, built from
-`src/OmniEurope.Installer.Setup` (.NET Framework 4.7.2, part of Windows); it is optional and defaults to the host
+`src/LyraEuropa.Installer.Setup` (.NET Framework 4.7.2, part of Windows); it is optional and defaults to the host
 bundled next to the tool. Without `--host` and without a bundled host, the tool stops with an error.
 
 ## Running the setup executable
@@ -148,20 +148,20 @@ folder. An instance it cannot identify, or one started from another folder, is l
 ## Development
 
 ```powershell
-dotnet build OmniEurope.Installer.slnx -c Release
-dotnet test --project tests/OmniEurope.Installer.Tests/OmniEurope.Installer.Tests.csproj -c Release
+dotnet build LyraEuropa.Installer.slnx -c Release
+dotnet test --project tests/LyraEuropa.Installer.Tests/LyraEuropa.Installer.Tests.csproj -c Release
 ```
 
 Warnings are errors. The continuous integration (`.github/workflows/ci.yml`, Windows) builds the solution and runs
 the unit tests on .NET 11 and .NET 10 on every push and pull request to `main` and `develop`, then packs the two NuGet
 packages, checks their content and runs each variant of the packed tool. Publication to NuGet.org:
 [docs/publishing.md](docs/publishing.md).
-The unit job collects coverage of the library (`src/OmniEurope.Installer`) and enforces 95% line coverage, 85% branch
+The unit job collects coverage of the library (`src/LyraEuropa.Installer`) and enforces 95% line coverage, 85% branch
 coverage and a maximum CRAP score of 30 without exceptions. The setup host and the tool run as separate processes in
 the tests and are not part of that measure; the host logic without WinForms is unit tested through linked source
 files. Both jobs reject missing, empty or unsuccessful TRX results.
 
-A second job runs `tests/OmniEurope.Installer.IntegrationTests`: the setup executable is run for real, quietly, on a
+A second job runs `tests/LyraEuropa.Installer.IntegrationTests`: the setup executable is run for real, quietly, on a
 throwaway fixture product (install, then uninstall leaving no file, folder, shortcut, entry or setting; update to a
 single entry; refused downgrade; running application closed; former setup entry removed; file held by another
 program giving `3010` without restart). These tests install on the machine, so they never run on a developer
@@ -189,8 +189,8 @@ To run them, start a throwaway Windows (Windows Sandbox, or a VM reverted after 
 ```powershell
 $env:OE_INSTALLER_INTEGRATION = '1'      # Windows Sandbox and GitHub-hosted runners need nothing more
 $env:OE_INSTALLER_DISPOSABLE_MACHINE = '1'   # a throwaway VM or container only
-dotnet test --project tests/OmniEurope.Installer.IntegrationTests/OmniEurope.Installer.IntegrationTests.csproj
-dotnet test --project tests/OmniEurope.Installer.Tests/OmniEurope.Installer.Tests.csproj --filter-trait "Category=Isolated"
+dotnet test --project tests/LyraEuropa.Installer.IntegrationTests/LyraEuropa.Installer.IntegrationTests.csproj
+dotnet test --project tests/LyraEuropa.Installer.Tests/LyraEuropa.Installer.Tests.csproj --filter-trait "Category=Isolated"
 ```
 
 A guard test (`HostInstallGuardTests`) fails the default suite when a test reaches `msiexec` or
