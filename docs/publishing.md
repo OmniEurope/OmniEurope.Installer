@@ -5,8 +5,8 @@ Two packages are published together, with the same version (`Version` in `src/Di
 
 | Package | Content |
 |---|---|
-| `OmniEurope.Installer` | The library (`lib/net10.0` and `lib/net11.0`, Windows only): MSI tables, `msi.dll` calls, cabinet writer, setup payload. |
-| `OmniEurope.Installer.Tool` | The `oe-installer` .NET tool, with the setup host (`OmniEurope.Installer.Setup.exe`) bundled next to `oe-installer.dll`. |
+| `LyraEuropa.Installer` | The library (`lib/net10.0` and `lib/net11.0`, Windows only): MSI tables, `msi.dll` calls, cabinet writer, setup payload. |
+| `LyraEuropa.Installer.Tool` | The `lyra-installer` .NET tool, with the setup host (`LyraEuropa.Installer.Setup.exe`) bundled next to `lyra-installer.dll`. |
 
 Each package comes with its `.snupkg` symbol package. Nothing is published from a developer machine: the publication
 is the `Publish NuGet` workflow (`.github/workflows/publish-nuget.yml`), run when a GitHub Release is published. It
@@ -20,7 +20,7 @@ no API key is stored anywhere.
 2. **Secret `NUGET_USER`**: the nuget.org account name (the profile name, not an email address) that owns the
    packages. Store it as a secret of the `release` environment (or of the repository).
 3. **Trusted publishing policy** on <https://www.nuget.org/account/trustedpublishing>, with:
-   - repository owner and name: `OmniEurope` and `OmniEurope.Installer`;
+   - repository owner and name: `LyraEuropa` and `LyraEuropa.Installer`;
    - workflow file: `publish-nuget.yml`;
    - environment: `release`.
 
@@ -38,8 +38,8 @@ no API key is stored anywhere.
    successful CI run of the release commit, downloads the exact
    packages that run built, checks again that their version equals the tag, then pushes each package with
    `--skip-duplicate` (pushing a version that already exists is ignored, not an error).
-5. Check <https://www.nuget.org/packages/OmniEurope.Installer> and
-   <https://www.nuget.org/packages/OmniEurope.Installer.Tool>; a new package can take several minutes to be listed
+5. Check <https://www.nuget.org/packages/LyraEuropa.Installer> and
+   <https://www.nuget.org/packages/LyraEuropa.Installer.Tool>; a new package can take several minutes to be listed
    and validated.
 
 A version published to nuget.org can be unlisted but never replaced: fix forward with a new version.
@@ -47,9 +47,9 @@ A version published to nuget.org can be unlisted but never replaced: fix forward
 ## Checking the packages locally
 
 ```powershell
-dotnet build OmniEurope.Installer.slnx -c Release
-dotnet pack src/OmniEurope.Installer/OmniEurope.Installer.csproj -c Release --no-build -o artifacts/packages
-dotnet pack src/OmniEurope.Installer.Tool/OmniEurope.Installer.Tool.csproj -c Release --no-build -o artifacts/packages
+dotnet build LyraEuropa.Installer.slnx -c Release
+dotnet pack src/LyraEuropa.Installer/LyraEuropa.Installer.csproj -c Release --no-build -o artifacts/packages
+dotnet pack src/LyraEuropa.Installer.Tool/LyraEuropa.Installer.Tool.csproj -c Release --no-build -o artifacts/packages
 ./.github/scripts/test-packages.ps1 -PackageDirectory artifacts/packages -ExpectedVersion 1.0.0
-./.github/scripts/test-tool.ps1 -PackageDirectory artifacts/packages -Framework net10.0 -Definition tests/OmniEurope.Installer.Tests/Samples/product.json
+./.github/scripts/test-tool.ps1 -PackageDirectory artifacts/packages -Framework net10.0 -Definition tests/LyraEuropa.Installer.Tests/Samples/product.json
 ```

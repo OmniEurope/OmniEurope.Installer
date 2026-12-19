@@ -12,3 +12,6 @@ coverage/
 
 # Temporary worktree folders
 .worktrees/
+
+# Local planning files, never published.
+docs/plans/

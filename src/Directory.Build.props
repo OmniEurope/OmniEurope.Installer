@@ -5,13 +5,13 @@
   <!-- One place for the version and the metadata shared by every NuGet package of this repository. -->
   <PropertyGroup>
     <Version>1.0.0</Version>
-    <Authors>OmniEurope contributors</Authors>
-    <Company>OmniEurope</Company>
+    <Authors>LyraEuropa contributors</Authors>
+    <Company>LyraEuropa</Company>
     <PackageLicenseExpression>EUPL-1.2</PackageLicenseExpression>
     <PackageRequireLicenseAcceptance>true</PackageRequireLicenseAcceptance>
     <PackageReadmeFile>README.md</PackageReadmeFile>
-    <PackageProjectUrl>https://github.com/OmniEurope/OmniEurope.Installer</PackageProjectUrl>
-    <RepositoryUrl>https://github.com/OmniEurope/OmniEurope.Installer</RepositoryUrl>
+    <PackageProjectUrl>https://github.com/LyraEuropa/LyraEuropa.Installer</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/LyraEuropa/LyraEuropa.Installer</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <PublishRepositoryUrl>true</PublishRepositoryUrl>
     <IncludeSymbols>true</IncludeSymbols>

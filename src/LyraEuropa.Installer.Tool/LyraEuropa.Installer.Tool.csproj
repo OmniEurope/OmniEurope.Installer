@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\..\analyzers\LyraEuropa.Installer.Analyzers.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
+  </ItemGroup>
+  <PropertyGroup>
+    <!-- Command-line front end of the library, shipped as a .NET tool: dotnet tool install LyraEuropa.Installer.Tool. -->
+    <!-- A .NET tool cannot target a platform (NETSDK1146): plain netX.0, and it runs on Windows and Linux. Built for .NET 10
+         (LTS) and .NET 11: dotnet tool install picks the newest one the machine can run. -->
+    <TargetFramework></TargetFramework>
+    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>lyra-installer</AssemblyName>
+    <!-- Version and shared package metadata: src/Directory.Build.props. -->
+    <PackageId>LyraEuropa.Installer.Tool</PackageId>
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName>lyra-installer</ToolCommandName>
+    <Description>The lyra-installer command-line tool: builds an MSI and a setup executable for a desktop application from its published folder and a JSON product description. The setup host is bundled.</Description>
+    <PackageTags>installer;msi;setup;dotnet-tool;eupl</PackageTags>
+    <IsPackable>true</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\LyraEuropa.Installer\LyraEuropa.Installer.csproj" />
+    <!-- The net472 setup host is built first, then shipped next to lyra-installer.dll (the default of the host option). -->
+    <ProjectReference Include="..\LyraEuropa.Installer.Setup\LyraEuropa.Installer.Setup.csproj"
+                      ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" UndefineProperties="TargetFramework" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Include="..\LyraEuropa.Installer.Setup\bin\$(Configuration)\net472\LyraEuropa.Installer.Setup.exe"
+             Link="LyraEuropa.Installer.Setup.exe" CopyToOutputDirectory="PreserveNewest" Pack="false" Visible="false" />
+    <Content Include="..\LyraEuropa.Installer.Setup\bin\$(Configuration)\net472\LyraEuropa.Installer.Setup.exe.config"
+             Link="LyraEuropa.Installer.Setup.exe.config" CopyToOutputDirectory="PreserveNewest" Pack="false" Visible="false" />
+  </ItemGroup>
+
+</Project>

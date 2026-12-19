@@ -1,0 +1,14 @@
+<Solution>
+  <Folder Name="/analyzers/">
+    <Project Path="analyzers/LyraEuropa.Installer.Analyzers.csproj" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/LyraEuropa.Installer/LyraEuropa.Installer.csproj" />
+    <Project Path="src/LyraEuropa.Installer.Setup/LyraEuropa.Installer.Setup.csproj" />
+    <Project Path="src/LyraEuropa.Installer.Tool/LyraEuropa.Installer.Tool.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/LyraEuropa.Installer.IntegrationTests/LyraEuropa.Installer.IntegrationTests.csproj" />
+    <Project Path="tests/LyraEuropa.Installer.Tests/LyraEuropa.Installer.Tests.csproj" />
+  </Folder>
+</Solution>

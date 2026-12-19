@@ -5,7 +5,7 @@ using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Diagnostics;
 
-namespace OmniEurope.Installer.Analyzers;
+namespace LyraEuropa.Installer.Analyzers;
 
 /// <summary>
 /// GEN008 (Universal): forbids <c>partial</c> on type declarations unless technically required.
@@ -28,7 +28,7 @@ public sealed class NoPartialTypeAnalyzer : DiagnosticAnalyzer
         DiagnosticId,
         "Avoid partial classes",
         "Type '{0}' is partial - use one class per file; extract a separate class instead of splitting into partials",
-        "OmniEurope.Installer.Structure",
+        "LyraEuropa.Installer.Structure",
         DiagnosticSeverity.Warning,
         isEnabledByDefault: true,
         description: "partial spreads one type across files, hiding size and weakening the one-class-per-file convention. " +
