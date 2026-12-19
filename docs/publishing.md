@@ -5,8 +5,8 @@ Two packages are published together, with the same version (`Version` in `src/Di
 
 | Package | Content |
 |---|---|
-| `LyraEuropa.Installer` | The library (`lib/net10.0` and `lib/net11.0`, Windows only): MSI tables, `msi.dll` calls, cabinet writer, setup payload. |
-| `LyraEuropa.Installer.Tool` | The `lyra-installer` .NET tool, with the setup host (`LyraEuropa.Installer.Setup.exe`) bundled next to `lyra-installer.dll`. |
+| `LyraEuropa.Installer` | The library (`lib/net10.0` and `lib/net11.0`, runs on Windows and Linux; only the `msi.dll` path needs Windows, elsewhere a managed writer builds the MSI): MSI tables, `msi.dll` calls, cabinet writer, setup payload. |
+| `LyraEuropa.Installer.Tool` | The `lyra-installer` .NET tool (net10.0 and net11.0, runs on Windows and Linux), with the setup host (`LyraEuropa.Installer.Setup.exe`, .NET Framework 4.7.2, runs on Windows only) bundled next to `lyra-installer.dll`; the MSI and the setup it builds install on Windows only. |
 
 Each package comes with its `.snupkg` symbol package. Nothing is published from a developer machine: the publication
 is the `Publish NuGet` workflow (`.github/workflows/publish-nuget.yml`), run when a GitHub Release is published. It
