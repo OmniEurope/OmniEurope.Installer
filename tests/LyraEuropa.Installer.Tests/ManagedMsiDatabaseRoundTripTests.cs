@@ -12,17 +12,9 @@ namespace LyraEuropa.Installer.Tests;
 /// </summary>
 public sealed partial class ManagedMsiDatabaseRoundTripTests : IDisposable
 {
-    private readonly TempFolder _temp = new();
-    private readonly string _icon;
-    private readonly string _cabinet;
+    private readonly MsiSampleFiles _sample = new();
 
-    public ManagedMsiDatabaseRoundTripTests()
-    {
-        _icon = _temp.WriteFile("icon.bin", CompoundFileWriterTests.Bytes(6_000, 1));
-        _cabinet = _temp.WriteFile("product.cab", CompoundFileWriterTests.Bytes(20_000, 2));
-    }
-
-    public void Dispose() => _temp.Dispose();
+    public void Dispose() => _sample.Dispose();
 
     [Fact]
     public void Every_table_row_binary_value_and_summary_property_reads_back_as_it_was_written()
@@ -35,8 +27,8 @@ public sealed partial class ManagedMsiDatabaseRoundTripTests : IDisposable
                 log.Add((sql, values));
                 database.Execute(sql, values);
             },
-            _icon,
-            _cabinet);
+            _sample.Icon,
+            _sample.Cabinet);
         database.SetSummaryInformation(ManagedMsiDatabaseTests.SummaryProperties());
 
         MsiStorageDecoder decoded = Decode(ManagedMsiDatabaseTests.WriteBytes(database));
@@ -48,9 +40,9 @@ public sealed partial class ManagedMsiDatabaseRoundTripTests : IDisposable
             Sorted(table.Rows).ShouldBe(Sorted(ExpectedRows(log, table.Name, table.Columns.Count)), table.Name);
         }
 
-        decoded.BinaryStreams["Icon.ProductIcon.exe"].ShouldBe(File.ReadAllBytes(_icon));
-        decoded.BinaryStreams["Icon.Another.ico"].ShouldBe(File.ReadAllBytes(_cabinet));
-        decoded.BinaryStreams["product.cab"].ShouldBe(File.ReadAllBytes(_cabinet));
+        decoded.BinaryStreams["Icon.ProductIcon.exe"].ShouldBe(File.ReadAllBytes(_sample.Icon));
+        decoded.BinaryStreams["Icon.Another.ico"].ShouldBe(File.ReadAllBytes(_sample.Cabinet));
+        decoded.BinaryStreams["product.cab"].ShouldBe(File.ReadAllBytes(_sample.Cabinet));
         decoded.BinaryStreams.Count.ShouldBe(3);
         decoded.Summary.ShouldNotBeNull();
     }
@@ -59,7 +51,7 @@ public sealed partial class ManagedMsiDatabaseRoundTripTests : IDisposable
     public void Rows_are_stored_in_the_order_of_their_primary_key_cells_not_of_insertion()
     {
         var database = new ManagedMsiDatabase(1252);
-        MsiSampleData.Populate((sql, values) => database.Execute(sql, values), _icon, _cabinet);
+        MsiSampleData.Populate((sql, values) => database.Execute(sql, values), _sample.Icon, _sample.Cabinet);
 
         MsiStorageDecoder decoded = Decode(ManagedMsiDatabaseTests.WriteBytes(database));
 
@@ -85,7 +77,7 @@ public sealed partial class ManagedMsiDatabaseRoundTripTests : IDisposable
     public void Writing_twice_gives_the_same_bytes()
     {
         var database = new ManagedMsiDatabase(1252);
-        MsiSampleData.Populate((sql, values) => database.Execute(sql, values), _icon, _cabinet);
+        MsiSampleData.Populate((sql, values) => database.Execute(sql, values), _sample.Icon, _sample.Cabinet);
 
         ManagedMsiDatabaseTests.WriteBytes(database).ShouldBe(ManagedMsiDatabaseTests.WriteBytes(database));
     }
@@ -93,12 +85,7 @@ public sealed partial class ManagedMsiDatabaseRoundTripTests : IDisposable
     [Fact]
     public void More_than_65535_strings_use_three_byte_string_ids_in_every_table()
     {
-        var database = new ManagedMsiDatabase(1252);
-        database.Execute(MsiSchema.CreateStatements[0]);
-        for (int index = 0; index < 70_000; index++)
-        {
-            database.Execute(MsiSchema.InsertStatement("Property", "Property", "Value"), "P" + index, "V" + index);
-        }
+        ManagedMsiDatabase database = MsiSampleData.Properties(70_000, index => "V" + index);
 
         MsiStorageDecoder decoded = Decode(ManagedMsiDatabaseTests.WriteBytes(database));
 
@@ -111,12 +98,7 @@ public sealed partial class ManagedMsiDatabaseRoundTripTests : IDisposable
     [Fact]
     public void A_reference_count_beyond_the_16_bits_of_a_pool_entry_is_refused_not_wrapped()
     {
-        var database = new ManagedMsiDatabase(1252);
-        database.Execute(MsiSchema.CreateStatements[0]);
-        for (int index = 0; index < 66_000; index++)
-        {
-            database.Execute(MsiSchema.InsertStatement("Property", "Property", "Value"), "P" + index, "same");
-        }
+        ManagedMsiDatabase database = MsiSampleData.Properties(66_000, _ => "same");
 
         Should.Throw<NotSupportedException>(() => ManagedMsiDatabaseTests.WriteBytes(database)).Message.ShouldContain("65535");
     }
@@ -126,8 +108,8 @@ public sealed partial class ManagedMsiDatabaseRoundTripTests : IDisposable
     {
         var database = new ManagedMsiDatabase(1252);
         database.Execute(MsiSchema.CreateStatements.Single(sql => sql.Contains("`Icon`", StringComparison.Ordinal)));
-        database.Execute(MsiSchema.InsertStatement("Icon", "Name", "Data"), "I", new MsiStream(_icon));
-        File.Delete(_icon);
+        database.Execute(MsiSchema.InsertStatement("Icon", "Name", "Data"), "I", new MsiStream(_sample.Icon));
+        File.Delete(_sample.Icon);
 
         Decode(ManagedMsiDatabaseTests.WriteBytes(database)).BinaryStreams["Icon.I"].Length.ShouldBe(6_000);
     }

@@ -1,3 +1,4 @@
+using LyraEuropa.Installer.Database;
 using LyraEuropa.Installer.Msi;
 
 namespace LyraEuropa.Installer.Tests;
@@ -9,6 +10,19 @@ namespace LyraEuropa.Installer.Tests;
 /// </summary>
 internal static class MsiSampleData
 {
+    /// <summary>A managed database whose Property table holds the rows P0, P1 and so on, with the values <paramref name="value"/> gives.</summary>
+    public static ManagedMsiDatabase Properties(int count, Func<int, string> value)
+    {
+        var database = new ManagedMsiDatabase(1252);
+        database.Execute(MsiSchema.CreateStatements[0]);
+        for (int index = 0; index < count; index++)
+        {
+            database.Execute(MsiSchema.InsertStatement("Property", "Property", "Value"), "P" + index, value(index));
+        }
+
+        return database;
+    }
+
     public static void Populate(Action<string, object?[]> run, string iconPath, string cabinetPath)
     {
         foreach (string statement in MsiSchema.CreateStatements)

@@ -1,17 +1,12 @@
 using System.Buffers.Binary;
 using System.Text;
+using static LyraEuropa.Installer.Pe.ResourceDirectoryFormat;
 
 namespace LyraEuropa.Installer.Pe;
 
 /// <summary>Reads the Win32 resources of a PE file (an executable or a DLL, 32 or 64 bit) on any operating system.</summary>
 internal static class PeResourceReader
 {
-    private const int DirectorySize = 16;
-    private const int EntrySize = 8;
-    private const int DataEntrySize = 16;
-    private const uint HighBit = 0x80000000;
-    private const int ResourceLevels = 3;
-
     /// <summary>The resources of the PE file at <paramref name="path"/>, empty when the file has none.</summary>
     /// <exception cref="InvalidDataException">The file is not a PE file or its resource directory is damaged.</exception>
     public static ResourceTree ReadFile(string path)

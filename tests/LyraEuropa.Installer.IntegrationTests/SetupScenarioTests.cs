@@ -40,11 +40,7 @@ public sealed class SetupScenarioTests : IClassFixture<FixtureProduct>, IDisposa
     {
         _fixture.Run(_fixture.SetupV1).ExitCode.ShouldBe(Success);
 
-        var entry = FixtureProduct.Entries().ShouldHaveSingleItem();
-        entry.Version.ShouldBe("1.0.0");
-        File.ReadAllText(Path.Combine(FixtureProduct.InstallFolder, FixtureProduct.DataFile)).ShouldBe("version 1.0.0");
-        File.Exists(Path.Combine(FixtureProduct.InstallFolder, FixtureProduct.MainExecutable)).ShouldBeTrue();
-        File.Exists(FixtureProduct.StartMenuShortcut).ShouldBeTrue();
+        AssertInstalled("1.0.0");
         FixtureProduct.RecordedInstallFolder().ShouldNotBeNullOrEmpty();
 
         _fixture.Run(_fixture.SetupV1, "/uninstall").ExitCode.ShouldBe(Success);
@@ -89,12 +85,7 @@ public sealed class SetupScenarioTests : IClassFixture<FixtureProduct>, IDisposa
         (int exitCode, string log) = _fixture.Run(_fixture.SetupV1);
 
         exitCode.ShouldBe(Success, Tail(log));
-        var entry = FixtureProduct.Entries().ShouldHaveSingleItem();
-        entry.ProductCode.ShouldBe(productCode);
-        entry.Version.ShouldBe("1.0.0");
-        File.Exists(executable).ShouldBeTrue();
-        File.Exists(FixtureProduct.StartMenuShortcut).ShouldBeTrue();
-        File.ReadAllText(data).ShouldBe("version 1.0.0");
+        AssertInstalled("1.0.0").ProductCode.ShouldBe(productCode);
     }
 
     [IntegrationFact]
@@ -113,12 +104,7 @@ public sealed class SetupScenarioTests : IClassFixture<FixtureProduct>, IDisposa
             exitCode.ShouldBe(InstallFailure, Tail(log));
             // The failure came after the removal of the former version: without a rollback, no version would be left.
             log.ShouldContain("RemoveExistingProducts. Return value 1");
-            var entry = FixtureProduct.Entries().ShouldHaveSingleItem();
-            entry.ProductCode.ShouldBe(productCode);
-            entry.Version.ShouldBe("1.0.0");
-            File.ReadAllText(Path.Combine(FixtureProduct.InstallFolder, FixtureProduct.DataFile)).ShouldBe("version 1.0.0");
-            File.Exists(Path.Combine(FixtureProduct.InstallFolder, FixtureProduct.MainExecutable)).ShouldBeTrue();
-            File.Exists(FixtureProduct.StartMenuShortcut).ShouldBeTrue();
+            AssertInstalled("1.0.0").ProductCode.ShouldBe(productCode);
             FixtureProduct.RecordedInstallFolder().ShouldBe(recordedFolder);
         }
         finally
@@ -212,6 +198,17 @@ public sealed class SetupScenarioTests : IClassFixture<FixtureProduct>, IDisposa
         {
             Directory.Delete(manufacturer);
         }
+    }
+
+    /// <summary>One entry, of <paramref name="version"/>, with its data file, executable and Start menu shortcut.</summary>
+    private static (string ProductCode, string Version, bool PerUser) AssertInstalled(string version)
+    {
+        var entry = FixtureProduct.Entries().ShouldHaveSingleItem();
+        entry.Version.ShouldBe(version);
+        File.ReadAllText(Path.Combine(FixtureProduct.InstallFolder, FixtureProduct.DataFile)).ShouldBe($"version {version}");
+        File.Exists(Path.Combine(FixtureProduct.InstallFolder, FixtureProduct.MainExecutable)).ShouldBeTrue();
+        File.Exists(FixtureProduct.StartMenuShortcut).ShouldBeTrue();
+        return entry;
     }
 
     private static string[] Leftovers(string folder) => Directory.Exists(folder)

@@ -14,17 +14,9 @@ namespace LyraEuropa.Installer.Tests;
 /// </summary>
 public sealed class ManagedMsiReaderTests : IDisposable
 {
-    private readonly TempFolder _temp = new();
-    private readonly string _icon;
-    private readonly string _cabinet;
+    private readonly MsiSampleFiles _sample = new();
 
-    public ManagedMsiReaderTests()
-    {
-        _icon = _temp.WriteFile("icon.bin", CompoundFileWriterTests.Bytes(6_000, 1));
-        _cabinet = _temp.WriteFile("product.cab", CompoundFileWriterTests.Bytes(20_000, 2));
-    }
-
-    public void Dispose() => _temp.Dispose();
+    public void Dispose() => _sample.Dispose();
 
     [Fact]
     public void Every_table_of_the_sample_database_reads_as_the_independent_decoder_reads_it()
@@ -50,10 +42,10 @@ public sealed class ManagedMsiReaderTests : IDisposable
     [Fact]
     public void The_properties_of_a_built_package_are_read_with_the_files_and_their_components()
     {
-        string source = _temp.Combine("publish");
+        string source = _sample.Temp.Combine("publish");
         Directory.CreateDirectory(source);
         File.Copy(typeof(ManagedMsiReaderTests).Assembly.Location, Path.Combine(source, "Sample.exe"));
-        MsiBuildResult result = MsiPackageBuilder.Build(MsiPackageBuilderTests.Definition(), new MsiBuildRequest(source, "1.2.3", _temp.Combine("app.msi")) { DatabaseEngine = MsiDatabaseEngine.Managed });
+        MsiBuildResult result = MsiPackageBuilder.Build(MsiPackageBuilderTests.Definition(), new MsiBuildRequest(source, "1.2.3", _sample.Temp.Combine("app.msi")) { DatabaseEngine = MsiDatabaseEngine.Managed });
 
         using FileStream stream = File.OpenRead(result.OutputPath);
         ManagedMsiReader reader = ManagedMsiReader.Open(stream, result.OutputPath);
@@ -69,9 +61,9 @@ public sealed class ManagedMsiReaderTests : IDisposable
     [Fact]
     public void A_file_that_is_not_an_msi_database_is_refused_with_its_name()
     {
-        string notCompound = _temp.WriteFile("text.msi", "plain text"u8.ToArray());
-        string compoundOnly = _temp.WriteFile("other.msi", CompoundFileWriterTests.Write([new CompoundStream("Other", new byte[] { 1, 2, 3 })]));
-        string truncated = _temp.WriteFile("short.msi", File.ReadAllBytes(WriteSample())[..2000]);
+        string notCompound = _sample.Temp.WriteFile("text.msi", "plain text"u8.ToArray());
+        string compoundOnly = _sample.Temp.WriteFile("other.msi", CompoundFileWriterTests.Write([new CompoundStream("Other", new byte[] { 1, 2, 3 })]));
+        string truncated = _sample.Temp.WriteFile("short.msi", File.ReadAllBytes(WriteSample())[..2000]);
 
         foreach (string path in new[] { notCompound, compoundOnly, truncated })
         {
@@ -119,11 +111,11 @@ public sealed class ManagedMsiReaderTests : IDisposable
     [WindowsFact]
     public void Msi_dll_and_the_managed_reader_read_the_same_rows_of_a_database_msi_dll_wrote()
     {
-        string path = _temp.Combine("msi-dll.msi");
+        string path = _sample.Temp.Combine("msi-dll.msi");
         using (MsiDatabase database = MsiDatabase.Create(path))
         {
             database.SetCodepage(1252);
-            MsiSampleData.Populate((sql, values) => database.Execute(sql, values), _icon, _cabinet);
+            MsiSampleData.Populate((sql, values) => database.Execute(sql, values), _sample.Icon, _sample.Cabinet);
             database.Commit();
         }
 
@@ -141,7 +133,7 @@ public sealed class ManagedMsiReaderTests : IDisposable
     [WindowsFact]
     public void A_string_longer_than_65535_bytes_written_by_msi_dll_is_read_with_every_later_string()
     {
-        string path = _temp.Combine("long-string.msi");
+        string path = _sample.Temp.Combine("long-string.msi");
         string longText = string.Concat(Enumerable.Range(0, 7_000).Select(index => (index % 10_000).ToString("D10", CultureInfo.InvariantCulture)));
         using (MsiDatabase database = MsiDatabase.Create(path))
         {
@@ -261,8 +253,8 @@ public sealed class ManagedMsiReaderTests : IDisposable
     private string WriteSample()
     {
         var database = new ManagedMsiDatabase(1252);
-        MsiSampleData.Populate((sql, values) => database.Execute(sql, values), _icon, _cabinet);
-        return _temp.WriteFile("sample.msi", ManagedMsiDatabaseTests.WriteBytes(database));
+        MsiSampleData.Populate((sql, values) => database.Execute(sql, values), _sample.Icon, _sample.Cabinet);
+        return _sample.Temp.WriteFile("sample.msi", ManagedMsiDatabaseTests.WriteBytes(database));
     }
 
     private static string? Text(object? value) => value switch

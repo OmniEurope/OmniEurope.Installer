@@ -136,22 +136,7 @@ public sealed class MsiPackageEngineTests : IDisposable
         MsiStorageDecoder actual = Decode(byManagedWriter);
 
         expected.Tables.Single(table => table.Name == "File").Rows.Count.ShouldBe(4);
-        actual.Tables.Select(table => table.Name).Order(StringComparer.Ordinal).ShouldBe(expected.Tables.Select(table => table.Name).Order(StringComparer.Ordinal));
-        foreach (DecodedTable table in expected.Tables)
-        {
-            DecodedTable other = actual.Tables.Single(candidate => candidate.Name == table.Name);
-            other.Columns.ShouldBe(table.Columns, table.Name);
-            ManagedMsiDatabaseWindowsTests.Rows(other).ShouldBe(ManagedMsiDatabaseWindowsTests.Rows(table), table.Name);
-        }
-
-        actual.BinaryStreams.Keys.Order(StringComparer.Ordinal).ShouldBe(expected.BinaryStreams.Keys.Order(StringComparer.Ordinal));
-        foreach ((string name, byte[] data) in expected.BinaryStreams)
-        {
-            actual.BinaryStreams[name].ShouldBe(data, name);
-        }
-
-        actual.Summary.ShouldBe(expected.Summary);
-        actual.References.ShouldBe(expected.References, ignoreOrder: true);
+        ManagedMsiDatabaseWindowsTests.ShouldHoldTheSame(actual, expected);
     }
 
     private static string SourceFile(string relative) => relative.Replace('\\', Path.DirectorySeparatorChar);

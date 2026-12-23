@@ -11,21 +11,17 @@ namespace LyraEuropa.Installer.Tests;
 /// </summary>
 public sealed class ManagedMsiDatabaseWindowsTests : IDisposable
 {
-    private readonly TempFolder _temp = new();
-    private readonly string _icon;
-    private readonly string _cabinet;
+    private readonly MsiSampleFiles _sample = new();
     private readonly string _byMsiDll;
     private readonly string _byManagedWriter;
 
     public ManagedMsiDatabaseWindowsTests()
     {
-        _icon = _temp.WriteFile("icon.bin", CompoundFileWriterTests.Bytes(6_000, 1));
-        _cabinet = _temp.WriteFile("product.cab", CompoundFileWriterTests.Bytes(20_000, 2));
-        _byMsiDll = _temp.Combine("msi-dll.msi");
-        _byManagedWriter = _temp.Combine("managed.msi");
+        _byMsiDll = _sample.Temp.Combine("msi-dll.msi");
+        _byManagedWriter = _sample.Temp.Combine("managed.msi");
     }
 
-    public void Dispose() => _temp.Dispose();
+    public void Dispose() => _sample.Dispose();
 
     [WindowsFact]
     public void msi_dll_reads_every_table_binary_value_and_summary_property_of_a_managed_database_like_its_own()
@@ -49,7 +45,7 @@ public sealed class ManagedMsiDatabaseWindowsTests : IDisposable
             actual.ReadStream("SELECT `Data` FROM `Icon` WHERE `Name` = ?", icon).ShouldBe(expected.ReadStream("SELECT `Data` FROM `Icon` WHERE `Name` = ?", icon), icon);
         }
 
-        actual.ReadStream("SELECT `Data` FROM `_Streams` WHERE `Name` = ?", "product.cab").ShouldBe(File.ReadAllBytes(_cabinet));
+        actual.ReadStream("SELECT `Data` FROM `_Streams` WHERE `Name` = ?", "product.cab").ShouldBe(File.ReadAllBytes(_sample.Cabinet));
         foreach (uint property in new uint[] { 1, 2, 12, 14, 19 })
         {
             actual.GetSummaryProperty(property).ShouldBe(expected.GetSummaryProperty(property), $"summary property {property}");
@@ -67,33 +63,13 @@ public sealed class ManagedMsiDatabaseWindowsTests : IDisposable
         MsiStorageDecoder actual = Decode(_byManagedWriter);
 
         actual.Codepage.ShouldBe(expected.Codepage);
-        actual.Tables.Select(table => table.Name).Order(StringComparer.Ordinal).ShouldBe(expected.Tables.Select(table => table.Name).Order(StringComparer.Ordinal));
-        foreach (DecodedTable table in expected.Tables)
-        {
-            DecodedTable other = actual.Tables.Single(candidate => candidate.Name == table.Name);
-            other.Columns.ShouldBe(table.Columns, table.Name);
-            Rows(other).ShouldBe(Rows(table), table.Name);
-        }
-
-        actual.BinaryStreams.Keys.Order(StringComparer.Ordinal).ShouldBe(expected.BinaryStreams.Keys.Order(StringComparer.Ordinal));
-        foreach ((string name, byte[] data) in expected.BinaryStreams)
-        {
-            actual.BinaryStreams[name].ShouldBe(data, name);
-        }
-
-        actual.Summary.ShouldBe(expected.Summary);
-        actual.References.ShouldBe(expected.References, ignoreOrder: true);
+        ShouldHoldTheSame(actual, expected);
     }
 
     [WindowsFact]
     public void msi_dll_reads_a_database_whose_string_ids_need_three_bytes()
     {
-        var database = new ManagedMsiDatabase(1252);
-        database.Execute(MsiSchema.CreateStatements[0]);
-        for (int index = 0; index < 70_000; index++)
-        {
-            database.Execute(MsiSchema.InsertStatement("Property", "Property", "Value"), "P" + index, "V" + index);
-        }
+        ManagedMsiDatabase database = MsiSampleData.Properties(70_000, index => "V" + index);
 
         using (FileStream output = File.Create(_byManagedWriter))
         {
@@ -113,7 +89,28 @@ public sealed class ManagedMsiDatabaseWindowsTests : IDisposable
     internal static List<string> Sorted(IEnumerable<string?[]> rows) =>
         [.. rows.Select(row => string.Join("\u0001", row.Select(value => value ?? "<null>"))).Order(StringComparer.Ordinal)];
 
-    internal static List<string> Rows(DecodedTable table) =>
+    /// <summary>The same tables, columns, rows, binary streams, summary information and string reference counts.</summary>
+    internal static void ShouldHoldTheSame(MsiStorageDecoder actual, MsiStorageDecoder expected)
+    {
+        actual.Tables.Select(table => table.Name).Order(StringComparer.Ordinal).ShouldBe(expected.Tables.Select(table => table.Name).Order(StringComparer.Ordinal));
+        foreach (DecodedTable table in expected.Tables)
+        {
+            DecodedTable other = actual.Tables.Single(candidate => candidate.Name == table.Name);
+            other.Columns.ShouldBe(table.Columns, table.Name);
+            Rows(other).ShouldBe(Rows(table), table.Name);
+        }
+
+        actual.BinaryStreams.Keys.Order(StringComparer.Ordinal).ShouldBe(expected.BinaryStreams.Keys.Order(StringComparer.Ordinal));
+        foreach ((string name, byte[] data) in expected.BinaryStreams)
+        {
+            actual.BinaryStreams[name].ShouldBe(data, name);
+        }
+
+        actual.Summary.ShouldBe(expected.Summary);
+        actual.References.ShouldBe(expected.References, ignoreOrder: true);
+    }
+
+    private static List<string> Rows(DecodedTable table) =>
         [.. table.Rows.Select(row => string.Join("\u0001", row.Select(value => value is null ? "<null>" : $"{value.GetType().Name}:{value}"))).Order(StringComparer.Ordinal)];
 
     private void BuildBoth()
@@ -121,13 +118,13 @@ public sealed class ManagedMsiDatabaseWindowsTests : IDisposable
         using (MsiDatabase database = MsiDatabase.Create(_byMsiDll))
         {
             database.SetCodepage(1252);
-            MsiSampleData.Populate((sql, values) => database.Execute(sql, values), _icon, _cabinet);
+            MsiSampleData.Populate((sql, values) => database.Execute(sql, values), _sample.Icon, _sample.Cabinet);
             database.SetSummaryInformation(ManagedMsiDatabaseTests.SummaryProperties().ToDictionary(pair => pair.Key, pair => pair.Value));
             database.Commit();
         }
 
         var managed = new ManagedMsiDatabase(1252);
-        MsiSampleData.Populate((sql, values) => managed.Execute(sql, values), _icon, _cabinet);
+        MsiSampleData.Populate((sql, values) => managed.Execute(sql, values), _sample.Icon, _sample.Cabinet);
         managed.SetSummaryInformation(ManagedMsiDatabaseTests.SummaryProperties());
         using FileStream output = File.Create(_byManagedWriter);
         managed.Write(output);

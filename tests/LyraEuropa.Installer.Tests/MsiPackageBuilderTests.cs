@@ -212,18 +212,28 @@ public sealed class MsiPackageBuilderTests : IDisposable
     public void The_public_builder_rejects_the_same_invalid_definition_as_json_without_writing_output()
     {
         ProductDefinition definition = Definition() with { InstallDirectory = [] };
-        string json = _temp.Combine("invalid.json");
+        string output = _temp.Combine("out", "invalid.msi");
+
+        AssertRefusedForItsInstallDirectory(_temp, definition, output,
+            () => MsiPackageBuilder.Build(definition, new MsiBuildRequest(_source, "1.0.0", output)));
+    }
+
+    /// <summary>
+    /// <paramref name="definition"/> is refused for its install directory both as JSON and as an object handed to
+    /// <paramref name="build"/>, which creates neither <paramref name="output"/> nor its folder.
+    /// </summary>
+    internal static void AssertRefusedForItsInstallDirectory(TempFolder temp, ProductDefinition definition, string output, Action build)
+    {
+        string json = temp.Combine("invalid.json");
         File.WriteAllText(json, System.Text.Json.JsonSerializer.Serialize(definition,
             new System.Text.Json.JsonSerializerOptions
             {
                 PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase,
                 Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() },
             }));
-        string output = _temp.Combine("out", "invalid.msi");
 
         Should.Throw<InvalidDataException>(() => ProductDefinition.Load(json)).Message.ShouldContain("installDirectory");
-        Should.Throw<InvalidDataException>(() => MsiPackageBuilder.Build(definition, new MsiBuildRequest(_source, "1.0.0", output)))
-            .Message.ShouldContain("installDirectory");
+        Should.Throw<InvalidDataException>(build).Message.ShouldContain("installDirectory");
         File.Exists(output).ShouldBeFalse();
         Directory.Exists(Path.GetDirectoryName(output)).ShouldBeFalse();
     }
