@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Text;
+using static LyraEuropa.Installer.Pe.ResourceDirectoryFormat;
 
 namespace LyraEuropa.Installer.Pe;
 
@@ -11,11 +12,6 @@ namespace LyraEuropa.Installer.Pe;
 /// </summary>
 internal sealed class ResourceSectionLayout
 {
-    private const int DirectorySize = 16;
-    private const int EntrySize = 8;
-    private const int DataEntrySize = 16;
-    private const uint HighBit = 0x80000000;
-
     private readonly SortedDictionary<ResourceId, SortedDictionary<ResourceId, SortedDictionary<ushort, ResourceEntry>>> _types;
     private readonly Dictionary<object, int> _directories = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<ResourceEntry, int> _dataEntries = new(ReferenceEqualityComparer.Instance);

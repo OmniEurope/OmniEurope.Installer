@@ -91,17 +91,21 @@ public sealed class SetupHostLogicTests
         choices.Language.ShouldBe("en");
     }
 
+    // The folder chosen for a run whose installation recorded this one.
+    private static string FolderAfterRecording(string recorded)
+    {
+        SetupConfig config = Config();
+        InstallChoices choices = InstallChoices.Defaults(config, @"C:\Program Files", new CultureInfo("fr-FR"));
+        choices.ApplySettings(name => name == "InstallFolder" ? recorded : null, config);
+        return choices.InstallFolder;
+    }
+
     [Theory]
     [InlineData(@"E:\App\", @"E:\App")]
     [InlineData(@"\\server\share\App", @"\\server\share\App")]
     public void A_recorded_absolute_folder_is_accepted(string recorded, string expected)
     {
-        SetupConfig config = Config();
-        InstallChoices choices = InstallChoices.Defaults(config, @"C:\Program Files", new CultureInfo("fr-FR"));
-
-        choices.ApplySettings(name => name == "InstallFolder" ? recorded : null, config);
-
-        choices.InstallFolder.ShouldBe(expected);
+        FolderAfterRecording(recorded).ShouldBe(expected);
     }
 
     [WindowsTheory]
@@ -121,12 +125,7 @@ public sealed class SetupHostLogicTests
     [InlineData(@"\\server\share")]
     public void A_recorded_folder_that_is_not_an_absolute_path_is_ignored(string recorded)
     {
-        SetupConfig config = Config();
-        InstallChoices choices = InstallChoices.Defaults(config, @"C:\Program Files", new CultureInfo("fr-FR"));
-
-        choices.ApplySettings(name => name == "InstallFolder" ? recorded : null, config);
-
-        choices.InstallFolder.ShouldBe(@"C:\Program Files\LyraEuropa\App");
+        FolderAfterRecording(recorded).ShouldBe(@"C:\Program Files\LyraEuropa\App");
     }
 
     [WindowsTheory]

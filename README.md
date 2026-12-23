@@ -88,7 +88,7 @@ A complete example is [tests/LyraEuropa.Installer.Tests/Samples/product.json](te
 | `exclude` | File name patterns (`*`, `?`) left out of the published folder |
 | `shortcuts[]` | `id`, `location` (`ProgramMenu` or `Desktop`), `folder` (Start menu sub-folder), `name`, `description`, `condition`, and the `registryKey`/`registryName` that records the shortcut (in the installation's hive) |
 | `registryComponents[]` | `id`, `condition`, `root` (`Installation`: HKCU for a per-user installation and HKLM for a per-machine one, required for the component that records `setup.settingsKey`; or a fixed `CurrentUser` or `LocalMachine`), `key`, `values[]` of `name` (omitted for the default value), `type` (`String` or `Integer`) and `value` (may reference properties such as `[INSTALLFOLDER]`) |
-| `setup.settingsKey` | Key read to prefill the wizard from the installed context's hive (HKCU per user, HKLM per machine): `InstallFolder`, `Language` and each option's `settingName`, as written by a registry component. When an older per-machine installation recorded nothing under HKLM, its options and language are read from HKCU, never its folder: that one comes from Windows Installer |
+| `setup.settingsKey` | Key read to prefill the wizard from the installed context's hive (HKCU per user, HKLM per machine): `InstallFolder`, `Language` and each option's `settingName`, as written by a registry component. When an older per-machine installation recorded nothing under HKLM, its options and language are read from HKCU, never its folder: that one comes from Windows Installer (see [Upgrading a very old installation](#upgrading-a-very-old-installation)) |
 | `setup.languageProperty` | Public property receiving `fr` or `en`; omitted when the product has no language choice |
 | `setup.options[]` | Check boxes: `property` (`"1"` when checked, empty otherwise), `settingName`, `labelFr`, `labelEn` |
 | `setup.legacyBundleUpgradeCodes` | BundleUpgradeCodes of former setup bundles whose Installed apps entry is removed after a successful operation |
@@ -164,6 +164,17 @@ or is cancelled, Windows Installer rolls back to the former version. This needs 
 `DisableRollback`, or the `DISABLEROLLBACK` property turns it off) and enough free disk space to keep the replaced files
 until the end; without either, a failed update can leave the machine without the product.
 
+### Upgrading a very old installation
+
+An installation for all users that recorded nothing for the machine, and whose folder Windows Installer cannot give (one
+made by another installer, for example, or whose main executable has since been renamed), is upgraded into the default
+folder under `Program Files`: a folder chosen back then is not kept. Give it on the command line, with or without
+`/quiet`:
+
+```powershell
+App-1.2.3-Setup.exe INSTALLFOLDER="D:\Apps\Sample App"
+```
+
 ### When it fails
 
 The cause of a failure is written in the log, including one of the setup program itself (damaged file, full disk,
@@ -177,7 +188,8 @@ code.
 ### Administrator rights
 
 The setup starts without administrator rights. For an installation for all users, it copies itself alone into a new
-folder of `%TEMP%` that other programs of the user cannot add files to, and starts that copy with administrator rights. So
+folder of `%TEMP%`, removes the user's right to add files to that folder, checks that the copy is alone in it, and starts
+that copy with administrator rights. So
 nothing lying next to the downloaded file (`<setup>.exe.config`, libraries, resource folders such as `fr`) is loaded by the
 elevated instance; the MSI it installs is the one the file carries, checked against its SHA-256.
 
@@ -188,7 +200,10 @@ What this does not cover:
   a folder only administrators can write to.
 - **The first instance**, which runs from the download folder with the user's rights: a configuration file planted there
   runs code as that user, which can then ask for administrator rights in its own name. Check the program named by the
-  Windows prompt, and keep the setup in a folder of its own. The same holds for any malware already running as that user.
+  Windows prompt, and keep the setup in a folder of its own.
+- **A program already running as the same user**, malware for instance. It can act as above, and it can watch for the new
+  folder: the folder belongs to the user until its permissions are closed, and a handle opened before that keeps its
+  rights, so a file can still be added next to the copy before it starts.
 
 ## Development
 

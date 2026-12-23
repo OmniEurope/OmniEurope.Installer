@@ -27,6 +27,24 @@ public sealed class SetupLogTests : IDisposable
     }
 
     [Fact]
+    public void A_malformed_log_path_is_a_log_that_cannot_be_written_with_1622()
+    {
+        foreach (string path in new[] { string.Empty, "setup\0.log" })
+        {
+            LogUnavailableException failure = Should.Throw<LogUnavailableException>(() => SetupLog.FullPath(path));
+
+            failure.InnerException.ShouldBeOfType<ArgumentException>();
+            MsiCommandLines.FailureCode(failure).ShouldBe(1622u);
+        }
+    }
+
+    [Fact]
+    public void A_relative_log_path_is_made_absolute_from_the_current_folder()
+    {
+        SetupLog.FullPath("setup.log").ShouldBe(Path.Combine(Environment.CurrentDirectory, "setup.log"));
+    }
+
+    [Fact]
     public void A_line_that_cannot_be_written_once_the_operation_runs_is_not_an_error()
     {
         var log = new SetupLog(_temp.Combine("folder", "setup.log"));
@@ -69,9 +87,64 @@ public sealed class SetupLogTests : IDisposable
     {
         var reported = new List<string>();
 
-        AfterSuccess.Run("Removing the former setup entries", () => throw failure, reported.Add);
+        uint result = AfterSuccess.Run(MsiCommandLines.SuccessRestartRequired, "Removing the former setup entries", () => throw failure, reported.Add);
 
+        result.ShouldBe(MsiCommandLines.SuccessRestartRequired);
         reported.ShouldBe(["Removing the former setup entries failed, the operation itself succeeded: denied"]);
+    }
+
+    [Theory]
+    [InlineData(0u, 1)]
+    [InlineData(3010u, 1)]
+    [InlineData(1602u, 0)]
+    [InlineData(1603u, 0)]
+    public void The_step_after_the_installation_runs_only_on_a_success_and_the_result_is_kept(uint installerResult, int expectedRuns)
+    {
+        int runs = 0;
+        var reported = new List<string>();
+
+        uint result = AfterSuccess.Run(installerResult, "Removing the former setup entries", () => runs++, reported.Add);
+
+        result.ShouldBe(installerResult);
+        runs.ShouldBe(expectedRuns);
+        reported.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task The_exit_code_of_the_elevated_run_is_passed_on_and_nothing_is_logged()
+    {
+        var log = new SetupLog(_temp.Combine("setup.log"));
+        Task<int?> run = Task.FromResult<int?>(1603);
+        await run;
+
+        ElevatedRun.Read(run, log, new WizardText("App")).ShouldBe((1603, string.Empty));
+        File.Exists(log.FilePath).ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task A_declined_prompt_gives_no_code_and_reads_as_refused_rights()
+    {
+        var log = new SetupLog(_temp.Combine("setup.log"));
+        var text = new WizardText("App");
+        Task<int?> run = Task.FromResult<int?>(null);
+        await run;
+
+        ElevatedRun.Read(run, log, text).ShouldBe((null, text.ElevationDeclined));
+        File.Exists(log.FilePath).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void A_run_that_could_not_start_gives_its_cause_in_the_message_and_in_the_log()
+    {
+        var log = new SetupLog(_temp.Combine("setup.log"));
+        var text = new WizardText("App") { French = false };
+        Task<int?> run = Task.FromException<int?>(new IOException("There is not enough space on the disk."));
+
+        (int? code, string problem) = ElevatedRun.Read(run, log, text);
+
+        code.ShouldBeNull();
+        problem.ShouldBe(text.ElevationProblem("There is not enough space on the disk.", log.FilePath));
+        File.ReadAllText(log.FilePath, Encoding.Unicode).ShouldContain("IOException: There is not enough space on the disk.");
     }
 
     [Fact]

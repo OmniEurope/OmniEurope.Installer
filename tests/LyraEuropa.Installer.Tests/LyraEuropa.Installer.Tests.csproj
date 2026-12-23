@@ -66,6 +66,7 @@
     <Compile Include="..\..\src\LyraEuropa.Installer.Setup\SetupLog.cs" Link="SetupHost\SetupLog.cs" />
     <Compile Include="..\..\src\LyraEuropa.Installer.Setup\LogUnavailableException.cs" Link="SetupHost\LogUnavailableException.cs" />
     <Compile Include="..\..\src\LyraEuropa.Installer.Setup\AfterSuccess.cs" Link="SetupHost\AfterSuccess.cs" />
+    <Compile Include="..\..\src\LyraEuropa.Installer.Setup\ElevatedRun.cs" Link="SetupHost\ElevatedRun.cs" />
     <Compile Include="..\..\src\LyraEuropa.Installer.Setup\RecordedChoices.cs" Link="SetupHost\RecordedChoices.cs" />
     <Compile Include="..\..\src\LyraEuropa.Installer.Setup\WizardText.cs" Link="SetupHost\WizardText.cs" />
   </ItemGroup>

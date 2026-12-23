@@ -27,6 +27,20 @@ internal sealed class SetupLog
     public static string DefaultPath(string name) =>
         Path.Combine(Path.GetTempPath(), $"{SetupFileNames.Safe(name)}-{DateTime.Now:yyyyMMdd-HHmmss}.log");
 
+    /// <summary>The log path a run was given, made absolute.</summary>
+    /// <exception cref="LogUnavailableException">The path is malformed: no log can be written there, the operation must not start.</exception>
+    public static string FullPath(string logPath)
+    {
+        try
+        {
+            return Path.GetFullPath(logPath);
+        }
+        catch (Exception exception) when (IsWriteFailure(exception))
+        {
+            throw new LogUnavailableException(logPath, exception);
+        }
+    }
+
     /// <summary>Writes the first line of the operation.</summary>
     /// <exception cref="LogUnavailableException">The file cannot be written: the operation must not start.</exception>
     public void Open(string message)
