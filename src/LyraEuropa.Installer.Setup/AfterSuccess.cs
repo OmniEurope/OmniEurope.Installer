@@ -11,9 +11,17 @@ namespace LyraEuropa.Installer.Setup;
 /// </summary>
 internal static class AfterSuccess
 {
-    /// <summary>Runs <paramref name="step"/>; a denied or failed registry, file or process call is reported to <paramref name="report"/>.</summary>
-    public static void Run(string description, Action step, Action<string> report)
+    /// <summary>
+    /// Runs <paramref name="step"/> when <paramref name="result"/> is a success, and returns that result whatever the step
+    /// does: a denied or failed registry, file or process call is reported to <paramref name="report"/>.
+    /// </summary>
+    public static uint Run(uint result, string description, Action step, Action<string> report)
     {
+        if (!MsiCommandLines.IsSuccess(result))
+        {
+            return result;
+        }
+
         try
         {
             step();
@@ -23,5 +31,7 @@ internal static class AfterSuccess
         {
             report($"{description} failed, the operation itself succeeded: {exception.Message}");
         }
+
+        return result;
     }
 }

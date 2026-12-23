@@ -60,11 +60,7 @@ public sealed class CompoundFileReaderCorruptionTests
     {
         byte[] file = ValidFile();
 
-        var reader = new Compound.CompoundFileReader(new MemoryStream(file), "sample.msi");
-
-        reader.ReadStream("Large").ShouldBe(CompoundFileWriterTests.Bytes(8192, 1));
-        reader.ReadStream("Mini").ShouldBe(CompoundFileWriterTests.Bytes(100, 2));
-        reader.ReadStream("Empty").ShouldBeEmpty();
+        AssertReadsBack(file);
     }
 
     [Fact]
@@ -76,11 +72,7 @@ public sealed class CompoundFileReaderCorruptionTests
             Write32(file, EntryOffset(file, name) + SizeField + 4, 0xDEADBEEF);
         }
 
-        var reader = new Compound.CompoundFileReader(new MemoryStream(file), "sample.msi");
-
-        reader.ReadStream("Large").ShouldBe(CompoundFileWriterTests.Bytes(8192, 1));
-        reader.ReadStream("Mini").ShouldBe(CompoundFileWriterTests.Bytes(100, 2));
-        reader.ReadStream("Empty").ShouldBeEmpty();
+        AssertReadsBack(file);
     }
 
     [Fact]
@@ -98,6 +90,16 @@ public sealed class CompoundFileReaderCorruptionTests
         byte[] file = ValidFile()[..(Sector + 100)];
 
         Should.Throw<InvalidDataException>(() => ReadEverything(file));
+    }
+
+    // The three streams of the valid file, as they were written.
+    private static void AssertReadsBack(byte[] file)
+    {
+        var reader = new Compound.CompoundFileReader(new MemoryStream(file), "sample.msi");
+
+        reader.ReadStream("Large").ShouldBe(CompoundFileWriterTests.Bytes(8192, 1));
+        reader.ReadStream("Mini").ShouldBe(CompoundFileWriterTests.Bytes(100, 2));
+        reader.ReadStream("Empty").ShouldBeEmpty();
     }
 
     private static byte[] ValidFile() => CompoundFileWriterTests.Write(

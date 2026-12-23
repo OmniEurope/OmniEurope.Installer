@@ -90,6 +90,21 @@ public sealed class PrivateCopyTests : IDisposable
         Directory.EnumerateFileSystemEntries(Path.Combine(root, PrivateFolder.GroupName)).ShouldBeEmpty();
     }
 
+    [WindowsFact]
+    public void A_file_added_next_to_the_copy_before_the_folder_is_sealed_stops_the_setup()
+    {
+        string root = _temp.Combine("temp");
+
+        IOException failure = Should.Throw<IOException>(() => PrivateCopy.Create(Download(), root, folder =>
+        {
+            File.WriteAllText(Path.Combine(folder, "App-Setup.exe.config"), "<configuration />");
+            PrivateFolder.Seal(folder);
+        }));
+
+        failure.Message.ShouldContain("Something was added to the setup folder");
+        Directory.EnumerateFileSystemEntries(Path.Combine(root, PrivateFolder.GroupName)).ShouldBeEmpty();
+    }
+
     // A read-only setup among other downloads: a configuration, a library Windows loads early, a resource folder.
     private string Download()
     {

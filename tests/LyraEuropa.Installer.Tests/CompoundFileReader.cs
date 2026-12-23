@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Runtime.InteropServices;
 using System.Text;
 
 namespace LyraEuropa.Installer.Tests;
@@ -192,8 +193,8 @@ internal sealed class CompoundFileReader
 
     private static long SectorOffset(uint sector) => 512L * (sector + 1);
 
-    private static uint[] ToUInts(byte[] bytes) =>
-        [.. Enumerable.Range(0, bytes.Length / 4).Select(index => BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(4 * index)))];
+    // The file is little-endian, as is every machine the tests run on.
+    private static uint[] ToUInts(byte[] bytes) => MemoryMarshal.Cast<byte, uint>(bytes).ToArray();
 
     private void Claim(uint sector) => Check(_usedSectors.Add(sector), $"sector {sector} is used once");
 

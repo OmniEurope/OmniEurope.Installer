@@ -68,20 +68,10 @@ public sealed class SetupPackageBuilderTests : IDisposable
     {
         (ProductDefinition valid, string msi) = BuildMsi();
         ProductDefinition definition = valid with { InstallDirectory = [] };
-        string json = _temp.Combine("invalid.json");
-        File.WriteAllText(json, System.Text.Json.JsonSerializer.Serialize(definition,
-            new System.Text.Json.JsonSerializerOptions
-            {
-                PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase,
-                Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() },
-            }));
         string output = _temp.Combine("out", "App-Setup.exe");
 
-        Should.Throw<InvalidDataException>(() => ProductDefinition.Load(json)).Message.ShouldContain("installDirectory");
-        Should.Throw<InvalidDataException>(() => SetupPackageBuilder.Build(definition, new SetupBuildRequest(SetupHost, msi, null, _icon, output)))
-            .Message.ShouldContain("installDirectory");
-        File.Exists(output).ShouldBeFalse();
-        Directory.Exists(Path.GetDirectoryName(output)).ShouldBeFalse();
+        MsiPackageBuilderTests.AssertRefusedForItsInstallDirectory(_temp, definition, output,
+            () => SetupPackageBuilder.Build(definition, new SetupBuildRequest(SetupHost, msi, null, _icon, output)));
     }
 
     [Fact]
@@ -146,11 +136,7 @@ public sealed class SetupPackageBuilderTests : IDisposable
     {
         // A valid trailer around a truncated configuration: the host must see the InvalidDataException it maps to 1603.
         byte[] config = System.Text.Encoding.UTF8.GetBytes("{\"ProductName\":\"App\",\"Opti");
-        using var input = new MemoryStream();
-        input.Write(config);
-        input.WriteByte(0x4D);
-        var writer = new BinaryWriter(input);
-        WriteTrailer(writer, config.Length, 1L, 0L);
+        using MemoryStream input = PayloadWith(config);
 
         Should.Throw<InvalidDataException>(() => SetupPayload.Read(input)).Message.ShouldContain("damaged");
     }
@@ -200,11 +186,7 @@ public sealed class SetupPackageBuilderTests : IDisposable
         Should.Throw<InvalidDataException>(() => SetupPayload.Read(tiny));
 
         byte[] config = "null"u8.ToArray();
-        using var input = new MemoryStream();
-        input.Write(config);
-        input.WriteByte(0x4D);
-        var writer = new BinaryWriter(input);
-        WriteTrailer(writer, config.Length, 1L, 0L);
+        using MemoryStream input = PayloadWith(config);
         Should.Throw<InvalidDataException>(() => SetupPayload.Read(input)).Message.ShouldContain("empty");
     }
 
@@ -261,6 +243,16 @@ public sealed class SetupPackageBuilderTests : IDisposable
         using var input = new MemoryStream(new byte[5]);
 
         Should.Throw<EndOfStreamException>(() => SetupPayload.Extract(input, 0, 10, _temp.Combine("part.bin")));
+    }
+
+    // The configuration, one byte of MSI and the trailer that announces them.
+    private static MemoryStream PayloadWith(byte[] config)
+    {
+        var input = new MemoryStream();
+        input.Write(config);
+        input.WriteByte(0x4D);
+        WriteTrailer(new BinaryWriter(input), config.Length, 1L, 0L);
+        return input;
     }
 
     private static void WriteTrailer(BinaryWriter writer, long configLength, long msiLength, long licenseLength)

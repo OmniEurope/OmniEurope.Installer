@@ -70,11 +70,8 @@ public sealed class PeResourceTests
     public void A_resource_section_that_is_not_last_is_retired_and_a_new_one_is_appended(bool pe32Plus)
     {
         byte[] file = PeFixture.Standard(pe32Plus, OldResources(), overlay: [9, 9, 9, 9]);
-        PEHeaders before = Headers(file);
+        (byte[] result, PEHeaders before, PEHeaders after) = Rewrite(file);
 
-        byte[] result = PeResourceWriter.Replace(file, SampleTree(), "fixture");
-
-        PEHeaders after = Headers(result);
         after.SectionHeaders.Select(section => section.Name).ShouldBe([".text", ".rsrc0", ".reloc", ".rsrc"]);
         SectionHeader created = after.SectionHeaders[3];
         created.VirtualAddress.ShouldBe(before.SectionHeaders[2].VirtualAddress + PeFixture.SectionAlignment);
@@ -100,11 +97,8 @@ public sealed class PeResourceTests
         byte[] file = PeFixture.Build(pe32Plus: false,
             [new FixtureSection(".text", PeFixture.Pattern(0x300, 1), 0x60000020), new FixtureSection(".rsrc", OldResources())],
             resourceSection: 1, overlay: [1, 2, 3]);
-        PEHeaders before = Headers(file);
+        (byte[] result, PEHeaders before, PEHeaders after) = Rewrite(file);
 
-        byte[] result = PeResourceWriter.Replace(file, SampleTree(), "fixture");
-
-        PEHeaders after = Headers(result);
         after.SectionHeaders.Select(section => section.Name).ShouldBe([".text", ".rsrc"]);
         after.SectionHeaders[1].VirtualAddress.ShouldBe(before.SectionHeaders[1].VirtualAddress);
         after.SectionHeaders[1].PointerToRawData.ShouldBe(before.SectionHeaders[1].PointerToRawData);
@@ -207,6 +201,14 @@ public sealed class PeResourceTests
         tree.Set(Manifest, ResourceId.OfNumber(1), 0, ResourceEntry.FromBytes("<old/>"u8.ToArray()));
         tree.Set(Icon, ResourceId.OfNumber(1), 0, ResourceEntry.FromBytes(PeFixture.Pattern(40, 7)));
         return tree.Serialize(PeFixture.StandardResourceRva);
+    }
+
+    // The sample tree written into the file, with the headers before and after.
+    private static (byte[] Result, PEHeaders Before, PEHeaders After) Rewrite(byte[] file)
+    {
+        PEHeaders before = Headers(file);
+        byte[] result = PeResourceWriter.Replace(file, SampleTree(), "fixture");
+        return (result, before, Headers(result));
     }
 
     private static PEHeaders Headers(byte[] file) => new(new MemoryStream(file));

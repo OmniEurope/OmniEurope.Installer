@@ -8,16 +8,22 @@ Notable changes to this project are documented here, following the Keep a Change
 
 ### Security
 
-- The elevated instance of the setup runs from a copy of the program alone in a sealed private folder: a configuration
+- The elevated instance of the setup runs from a copy of the program alone in a new private folder: a configuration
   file, a library or a resource folder planted next to the downloaded setup is no longer loaded with administrator
-  rights. A setup started directly with "Run as administrator" is not covered, see the README.
+  rights. Neither a setup started directly with "Run as administrator" nor a program already running as the same user
+  is covered, see the README.
 - A first installation for all users no longer takes its folder from the settings of the current user, which can be
   written without administrator rights. An older per-machine installation keeps its options, and its folder is read from
   Windows Installer.
 
 ### Changed
 
-- A log that cannot be written stops the setup with `1622` before anything is installed or removed.
+- A log that cannot be written, a malformed `/log` path included, stops the setup with `1622` before anything is
+  installed or removed.
+- An upgrade no longer takes the folder of an installation for all users from the settings of the user. When that very
+  old installation recorded nothing for the machine and Windows Installer cannot give its folder (another installer, a
+  main executable renamed since), a folder chosen back then is not kept and the default one under `Program Files` is
+  used: run the new setup with `INSTALLFOLDER="D:\Apps\Name"` to keep yours.
 - A relative `/log` path is resolved before the setup runs again with administrator rights.
 
 ### Fixed

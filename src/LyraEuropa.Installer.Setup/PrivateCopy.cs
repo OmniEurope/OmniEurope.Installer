@@ -8,7 +8,9 @@ namespace LyraEuropa.Installer.Setup;
 /// The copy of the setup program that runs with administrator rights. The .NET Framework reads
 /// <c>&lt;program&gt;.exe.config</c>, which can name code to load before Main, and looks for resource assemblies in the
 /// program's folder; Windows looks there for libraries. A downloaded setup shares its folder with every other download,
-/// so the elevated instance starts from a folder that holds this copy and nothing else, and that is closed to additions.
+/// so the elevated instance starts from a new folder that is checked to hold this copy and nothing else, then left without
+/// the current user's right to add files. That is a hardening, not a boundary against a program already running as that
+/// user (see <see cref="PrivateFolder.Seal"/>).
 /// </summary>
 internal sealed class PrivateCopy : IDisposable
 {
@@ -25,9 +27,12 @@ internal sealed class PrivateCopy : IDisposable
     public string FilePath => _file.Path;
 
     /// <summary>Copies <paramref name="setupExecutable"/> alone into a new sealed folder under <paramref name="tempRoot"/> and locks the copy.</summary>
+    /// <param name="setupExecutable">The setup to copy.</param>
+    /// <param name="tempRoot">The temporary folder the new folder is made in.</param>
+    /// <param name="seal">Closes the folder once the copy is in it; null for <see cref="PrivateFolder.Seal"/>.</param>
     /// <exception cref="IOException">The copy failed, or something else was put in the folder.</exception>
     /// <exception cref="InvalidDataException">The copy differs from the original.</exception>
-    public static PrivateCopy Create(string setupExecutable, string tempRoot)
+    public static PrivateCopy Create(string setupExecutable, string tempRoot, Action<string>? seal = null)
     {
         string folder = PrivateFolder.Create(tempRoot);
         LockedFile? file = null;
@@ -44,9 +49,9 @@ internal sealed class PrivateCopy : IDisposable
 
             // A read-only original would give a copy that cannot be deleted afterwards.
             File.SetAttributes(path, FileAttributes.Normal);
-            PrivateFolder.Seal(folder);
+            (seal ?? PrivateFolder.Seal)(folder);
             file = LockedFile.Lock(path, sha256);
-            // Checked once sealed: nothing can be added after this.
+            // Checked after the seal, so that a file added between the copy and the seal is found here.
             if (Directory.GetFileSystemEntries(folder).Length != 1)
             {
                 throw new IOException($"Something was added to the setup folder {folder}: the setup stops.");

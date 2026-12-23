@@ -84,7 +84,7 @@ internal sealed class SetupSession : IDisposable
             }
 
             // A relative path is resolved here, once: the elevated instance starts from another folder.
-            var log = new SetupLog(logPath is null ? SetupLog.DefaultPath($"{config.ProductName}-Setup") : Path.GetFullPath(logPath));
+            var log = new SetupLog(logPath is null ? SetupLog.DefaultPath($"{config.ProductName}-Setup") : SetupLog.FullPath(logPath));
             return new SetupSession(config, msi, license, workFolder, log);
         }
         catch
@@ -148,12 +148,7 @@ internal sealed class SetupSession : IDisposable
         }
 
         Report($"Windows Installer result: {result}");
-        if (MsiCommandLines.IsSuccess(result))
-        {
-            AfterSuccess.Run("Removing the former setup entries", RemoveLegacyBundles, Report);
-        }
-
-        return result;
+        return AfterSuccess.Run(result, "Removing the former setup entries", RemoveLegacyBundles, Report);
     }
 
     /// <summary>The installed main executable, resolved by Windows Installer; null when not installed.</summary>
