@@ -30,6 +30,8 @@ Notable changes to this project are documented here, following the Keep a Change
   former setup cannot be removed afterwards.
 - The cause of a failure of the setup program is written in the log, and the message shown gives the path of the log.
 - An error while asking for administrator rights is shown and logged as it is, no longer as declined rights.
+- The entry of a former setup whose uninstall command has no quotes and spaces in its path is removed: the command was cut
+  at the first space. A command that does not show where its program ends is not run, and the log says so.
 - The wizard follows the scale of the display: at 150 % and 200 % only its texts grew, so they were cut and overlapped.
 
 ## [1.0.1] - 2026-12-23
