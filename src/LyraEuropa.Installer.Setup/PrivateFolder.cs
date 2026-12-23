@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Security.AccessControl;
@@ -15,6 +16,9 @@ internal static class PrivateFolder
 {
     /// <summary>The fixed folder, under the temporary root, that groups the setup's work folders.</summary>
     public const string GroupName = "LyraEuropa.Installer";
+
+    // OWNER RIGHTS: a rule for it replaces the implicit right of an owner to change the permissions.
+    private static readonly SecurityIdentifier OwnerRights = new("S-1-3-4");
 
     /// <summary>
     /// Creates a new private folder under <paramref name="tempRoot"/>\<see cref="GroupName"/>. When that group folder
@@ -55,6 +59,45 @@ internal static class PrivateFolder
         }
 
         return security;
+    }
+
+    /// <summary>
+    /// Closes <paramref name="folder"/> and the files in it: the current user, although the owner, can from now on only
+    /// read, run and delete them, not add a file, change one or give the right back; SYSTEM and Administrators keep full
+    /// control. Other programs of the same user run without administrator rights: they cannot add a file next to a
+    /// program about to run with them.
+    /// </summary>
+    public static void Seal(string folder)
+    {
+        using WindowsIdentity current = WindowsIdentity.GetCurrent();
+        var security = new DirectorySecurity();
+        security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
+        foreach (SecurityIdentifier account in AllowedAccounts().Append(OwnerRights))
+        {
+            FileSystemRights rights = account == current.User || account == OwnerRights
+                ? FileSystemRights.ReadAndExecute | FileSystemRights.Delete
+                : FileSystemRights.FullControl;
+            security.AddAccessRule(new FileSystemAccessRule(account, rights,
+                InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow));
+        }
+
+        new DirectoryInfo(folder).SetAccessControl(security);
+    }
+
+    /// <summary>
+    /// Deletes a work folder. One still in use (Windows Installer or an antivirus can hold a file for a moment) is left to
+    /// the cleanup of the temporary folder: traced, because the setup's result is already decided.
+    /// </summary>
+    public static void Remove(string folder)
+    {
+        try
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            Trace.TraceWarning($"The setup work folder {folder} is left for the temporary folder cleanup: {exception.Message}");
+        }
     }
 
     /// <summary>The accounts a work folder grants access to, and may be owned by.</summary>

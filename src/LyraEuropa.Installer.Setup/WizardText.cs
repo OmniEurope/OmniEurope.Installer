@@ -75,9 +75,23 @@ internal sealed class WizardText
           "This version ({1}) is older than the installed version ({2}). Installation is not possible."),
         _product, version, installedVersion);
 
-    public string Failed(uint code) => string.Format(
-        Pick("Échec de l’opération (code {1}). Le journal d’installation donne le détail.", "Operation failed (code {1}). The installation log has the details."),
-        _product, code);
+    public string FailedHeader => T("Échec de l’opération", "Operation Failed");
+
+    /// <summary>The code, the <paramref name="cause"/> when the setup itself knows it, and where the log is (null when none was written).</summary>
+    public string Failed(uint code, string? cause, string? logPath) =>
+        $"Code {code}." + (cause is null ? string.Empty : " " + cause) + LogLine(logPath);
+
+    /// <summary>
+    /// Why the setup did not run again with administrator rights: the prompt was declined (no <paramref name="cause"/>), or
+    /// Windows could not start it.
+    /// </summary>
+    public string ElevationProblem(string? cause, string? logPath) => cause is null
+        ? ElevationDeclined
+        : Pick("L’installation n’a pas pu démarrer avec des droits administrateur : ", "The setup could not start with administrator rights: ") + cause + LogLine(logPath);
+
+    private string LogLine(string? logPath) => "\n" + (logPath is null
+        ? Pick("Aucun journal n’a pu être écrit.", "No log could be written.")
+        : Pick("Le détail est dans le journal :", "The log has the details:") + "\n" + logPath);
 
     private string Pick(string french, string english) => French ? french : english;
 

@@ -9,7 +9,6 @@ internal static class MsiApi
 {
     public const uint Success = 0;
     public const uint UserExit = 1602;
-    public const uint InstallFailure = 1603;
     public const uint MoreData = 234;
     public const uint NoMoreItems = 259;
 

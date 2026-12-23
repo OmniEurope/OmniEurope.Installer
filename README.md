@@ -88,7 +88,7 @@ A complete example is [tests/LyraEuropa.Installer.Tests/Samples/product.json](te
 | `exclude` | File name patterns (`*`, `?`) left out of the published folder |
 | `shortcuts[]` | `id`, `location` (`ProgramMenu` or `Desktop`), `folder` (Start menu sub-folder), `name`, `description`, `condition`, and the `registryKey`/`registryName` that records the shortcut (in the installation's hive) |
 | `registryComponents[]` | `id`, `condition`, `root` (`Installation`: HKCU for a per-user installation and HKLM for a per-machine one, required for the component that records `setup.settingsKey`; or a fixed `CurrentUser` or `LocalMachine`), `key`, `values[]` of `name` (omitted for the default value), `type` (`String` or `Integer`) and `value` (may reference properties such as `[INSTALLFOLDER]`) |
-| `setup.settingsKey` | Key read to prefill the wizard from the installed context's hive (HKLM, then HKCU for an older per-machine installation): `InstallFolder`, `Language` and each option's `settingName`, as written by a registry component |
+| `setup.settingsKey` | Key read to prefill the wizard from the installed context's hive (HKCU per user, HKLM per machine): `InstallFolder`, `Language` and each option's `settingName`, as written by a registry component. When an older per-machine installation recorded nothing under HKLM, its options and language are read from HKCU, never its folder: that one comes from Windows Installer |
 | `setup.languageProperty` | Public property receiving `fr` or `en`; omitted when the product has no language choice |
 | `setup.options[]` | Check boxes: `property` (`"1"` when checked, empty otherwise), `settingName`, `labelFr`, `labelEn` |
 | `setup.legacyBundleUpgradeCodes` | BundleUpgradeCodes of former setup bundles whose Installed apps entry is removed after a successful operation |
@@ -140,7 +140,7 @@ Without arguments, the setup shows its wizard. On the command line:
 | `/peruser`, `/permachine` | Installs for the current user only (no administrator rights) or for all users; without it, the wizard asks and `/quiet` installs for all users. An installed product keeps its context |
 | `PROPERTY=value` | Overrides a choice, e.g. `INSTALL_DESKTOP_SHORTCUT=` to leave the box unchecked |
 | `/lang fr`, `/lang en` | Wizard language; without it, the wizard starts on its language page. The preselected language, and the one a first `/quiet` installation records, follows the Windows display language (French for French, English otherwise); set the product's language property (e.g. `INSTALL_LANGUAGE=fr`) to choose it |
-| `/log <path>` | Writes the log to this file (default: `%TEMP%`) |
+| `/log <path>` | Writes the log to this file, in an existing folder (default: `%TEMP%\<product>-Setup-<date>-<time>.log`) |
 
 Exit codes are those of Windows Installer:
 
@@ -148,8 +148,10 @@ Exit codes are those of Windows Installer:
 |---|---|
 | `0` | Success |
 | `3010` | Success; some files in use are replaced at the next restart. The setup never restarts the computer itself. |
+| `1602` | Cancelled, including a declined administrator prompt |
 | `1603` | Failure, including a damaged setup file |
 | `1605` | Uninstall requested but the product is not installed |
+| `1622` | The log cannot be written; nothing was installed or removed |
 | `1638` | A newer version is already installed |
 | `87` | Invalid argument |
 
@@ -158,7 +160,35 @@ folder. An instance it cannot identify, or one started from another folder, is l
 (`left running`).
 
 An update removes the former version and installs the new one in a single Windows Installer transaction: when it fails
-or is cancelled, Windows Installer rolls back to the former version.
+or is cancelled, Windows Installer rolls back to the former version. This needs rollback to be enabled (a machine policy,
+`DisableRollback`, or the `DISABLEROLLBACK` property turns it off) and enough free disk space to keep the replaced files
+until the end; without either, a failed update can leave the machine without the product.
+
+### When it fails
+
+The cause of a failure is written in the log, including one of the setup program itself (damaged file, full disk,
+administrator rights that could not be obtained), and the message shown gives the path of the log. A setup too damaged to
+name its product logs to `%TEMP%\<setup file name>-<date>-<time>.log`. An instance started with administrator rights under
+another account writes its default log in the `%TEMP%` of that account. The setup's own lines never contain its command line;
+the lines of Windows Installer (verbose) list the properties it received, so pass no secret as a `PROPERTY=value`. A
+failure after Windows Installer has succeeded (log line, entry of a former setup) is logged and does not change the exit
+code.
+
+### Administrator rights
+
+The setup starts without administrator rights. For an installation for all users, it copies itself alone into a new
+folder of `%TEMP%` that other programs of the user cannot add files to, and starts that copy with administrator rights. So
+nothing lying next to the downloaded file (`<setup>.exe.config`, libraries, resource folders such as `fr`) is loaded by the
+elevated instance; the MSI it installs is the one the file carries, checked against its SHA-256.
+
+What this does not cover:
+
+- **"Run as administrator" on the downloaded file**, or a deployment tool that starts it already elevated: the .NET
+  Framework reads the configuration file next to it before any code of the setup runs. Start the setup normally, or from
+  a folder only administrators can write to.
+- **The first instance**, which runs from the download folder with the user's rights: a configuration file planted there
+  runs code as that user, which can then ask for administrator rights in its own name. Check the program named by the
+  Windows prompt, and keep the setup in a folder of its own. The same holds for any malware already running as that user.
 
 ## Development
 
@@ -179,7 +209,8 @@ files. Both jobs reject missing, empty or unsuccessful TRX results.
 A second job runs `tests/LyraEuropa.Installer.IntegrationTests`: the setup executable is run for real, quietly, on a
 throwaway fixture product (install, then uninstall leaving no file, folder, shortcut, entry or setting; update to a
 single entry; refused downgrade; running application closed; former setup entry removed; file held by another
-program giving `3010` without restart; repair; failed update that keeps the installed version). These tests install on the machine, so they never run on a developer
+program giving `3010` without restart; repair; failed update that keeps the installed version; unwritable log refused before
+installing; folder recorded by the user ignored for an installation for all users; elevated private copy). These tests install on the machine, so they never run on a developer
 machine or a plain build agent: see "Tests that install" below. Without the isolation, or on another platform, they are
 reported as skipped with their reason (never as passed).
 

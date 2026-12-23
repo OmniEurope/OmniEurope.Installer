@@ -78,15 +78,26 @@ public sealed class NativeSearchPathTests
         MetadataReader metadata = pe.GetMetadataReader();
 
         // Every "explorer.exe" literal of the host (ldstr) lives in WindowsPrograms, which roots it in the Windows folder.
-        string[] users = metadata.MethodDefinitions
+        UsersOf(pe, metadata, "explorer.exe").ShouldBe(["WindowsPrograms.get_Explorer"]);
+    }
+
+    [Fact]
+    public void The_setup_host_asks_for_administrator_rights_for_its_private_copy_only()
+    {
+        using PEReader pe = OpenHost();
+
+        // The verb that elevates is named once, for the copy that has no neighbour: never for the downloaded program.
+        UsersOf(pe, pe.GetMetadataReader(), "runas").ShouldBe(["PrivateCopy.StartInfo"]);
+    }
+
+    /// <summary>The methods whose body loads the string <paramref name="literal"/>.</summary>
+    private static string[] UsersOf(PEReader pe, MetadataReader metadata, string literal) =>
+        metadata.MethodDefinitions
             .Select(metadata.GetMethodDefinition)
             .Where(method => Instructions(pe, method, LoadStringOpcode).Any(token =>
-                metadata.GetUserString(MetadataTokens.UserStringHandle(token & 0x00FFFFFF)).Equals("explorer.exe", StringComparison.OrdinalIgnoreCase)))
+                metadata.GetUserString(MetadataTokens.UserStringHandle(token & 0x00FFFFFF)).Equals(literal, StringComparison.OrdinalIgnoreCase)))
             .Select(method => $"{metadata.GetString(metadata.GetTypeDefinition(method.GetDeclaringType()).Name)}.{metadata.GetString(method.Name)}")
             .ToArray();
-
-        users.ShouldBe(["WindowsPrograms.get_Explorer"]);
-    }
 
     private static PEReader OpenHost()
     {

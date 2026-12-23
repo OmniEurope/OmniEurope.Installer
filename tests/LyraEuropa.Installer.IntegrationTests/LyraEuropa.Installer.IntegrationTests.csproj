@@ -18,6 +18,8 @@
     <!-- Build order only: the tests run the setup host, they do not reference its assembly. -->
     <ProjectReference Include="..\..\src\LyraEuropa.Installer.Setup\LyraEuropa.Installer.Setup.csproj"
                       ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" />
+    <ProjectReference Include="..\LyraEuropa.Installer.PlantedManager\LyraEuropa.Installer.PlantedManager.csproj"
+                      ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" />
   </ItemGroup>
 
   <ItemGroup>
@@ -26,9 +28,18 @@
     <Compile Include="..\LyraEuropa.Installer.Tests\WindowsOnly.cs" Link="Shared\WindowsOnly.cs" />
     <Compile Include="..\LyraEuropa.Installer.Tests\IsolatedMachine.cs" Link="Shared\IsolatedMachine.cs" />
     <Compile Include="..\LyraEuropa.Installer.Tests\Guards\RepositoryScan.cs" Link="Shared\RepositoryScan.cs" />
+    <Compile Include="..\LyraEuropa.Installer.Tests\PlantedFiles.cs" Link="Shared\PlantedFiles.cs" />
+    <!-- The host's own way to start its elevated copy. -->
+    <Compile Include="..\..\src\LyraEuropa.Installer.Setup\PrivateCopy.cs" Link="SetupHost\PrivateCopy.cs" />
+    <Compile Include="..\..\src\LyraEuropa.Installer.Setup\PrivateFolder.cs" Link="SetupHost\PrivateFolder.cs" />
+    <Compile Include="..\..\src\LyraEuropa.Installer.Setup\LockedFile.cs" Link="SetupHost\LockedFile.cs" />
   </ItemGroup>
 
   <ItemGroup>
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>PlantedManager</_Parameter1>
+      <_Parameter2>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\LyraEuropa.Installer.PlantedManager\bin\$(Configuration)\net472\LyraEuropa.Installer.PlantedManager.dll'))</_Parameter2>
+    </AssemblyAttribute>
     <!-- The setup host built by the solution in the same configuration (the tests never build it themselves). -->
     <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
       <_Parameter1>SetupHost</_Parameter1>

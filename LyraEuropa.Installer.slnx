@@ -9,6 +9,7 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/LyraEuropa.Installer.IntegrationTests/LyraEuropa.Installer.IntegrationTests.csproj" />
+    <Project Path="tests/LyraEuropa.Installer.PlantedManager/LyraEuropa.Installer.PlantedManager.csproj" />
     <Project Path="tests/LyraEuropa.Installer.Tests/LyraEuropa.Installer.Tests.csproj" />
   </Folder>
 </Solution>

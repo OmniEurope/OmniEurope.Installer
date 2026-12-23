@@ -89,9 +89,19 @@ internal sealed class WizardForm : Form
             {
                 form.ShowPage(page);
                 form.Refresh();
+                Save($"{(int)page}-{page}");
+            }
+
+            form.ShowFailure(MsiCommandLines.InstallFailure, session.Log.FilePath);
+            form.Refresh();
+            Save($"{(int)WizardPage.Complete}-Failed");
+            form.SetCompleteText(form._text.CompleteHeader, form._text.CompleteInfo, launch: true);
+
+            void Save(string name)
+            {
                 using var bitmap = new Bitmap(form.Width, form.Height);
                 form.DrawToBitmap(bitmap, new Rectangle(0, 0, form.Width, form.Height));
-                bitmap.Save(Path.Combine(folder, $"{(french ? "fr" : "en")}-{(int)page}-{page}.png"), ImageFormat.Png);
+                bitmap.Save(Path.Combine(folder, $"{(french ? "fr" : "en")}-{name}.png"), ImageFormat.Png);
             }
         }
 
@@ -190,7 +200,7 @@ internal sealed class WizardForm : Form
         _pages.Show(page);
         if (page == WizardPage.Complete)
         {
-            _pages.LogLink.Visible = File.Exists(_session.LogPath);
+            _pages.LogLink.Visible = File.Exists(_session.Log.FilePath);
         }
 
         UpdateButtons();
@@ -271,21 +281,22 @@ internal sealed class WizardForm : Form
 
     private InstallScope ChosenScope() => _pages.ForAllChoice.Checked ? InstallScope.PerMachine : InstallScope.PerUser;
 
-    // The default folder follows the context, unless the user already typed another one.
+    // The suggested folder follows the context, unless the user already typed another one: a folder recorded for the
+    // current user is never carried into an installation for all users.
     private void OnScopeChanged()
     {
         InstallScope chosen = ChosenScope();
         InstallScope other = chosen == InstallScope.PerUser ? InstallScope.PerMachine : InstallScope.PerUser;
-        if (string.Equals(_pages.FolderBox.Text.Trim(), _session.DefaultInstallFolder(other), StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(_pages.FolderBox.Text.Trim(), _session.InitialChoices(other).InstallFolder, StringComparison.OrdinalIgnoreCase))
         {
-            _pages.FolderBox.Text = _session.DefaultInstallFolder(chosen);
+            _pages.FolderBox.Text = _session.InitialChoices(chosen).InstallFolder;
         }
 
         UpdateButtons();
     }
 
     // For all users without administrator rights: this setup runs again elevated, from the page after this one, and
-    // this window waits hidden to return its exit code. A declined prompt brings the choice back.
+    // this window waits hidden to return its exit code. A declined prompt, or a failure to start, brings the choice back.
     private void ChooseScope()
     {
         InstallScope chosen = ChosenScope();
@@ -296,23 +307,25 @@ internal sealed class WizardForm : Form
             return;
         }
 
-        List<string> arguments = SetupCommandLine.ForElevation(_arguments, _text.French ? "fr" : "en");
+        List<string> arguments = SetupCommandLine.ForElevation(_arguments, _text.French ? "fr" : "en", _session.Log.FilePath);
         Hide();
         Task.Run(() => Elevation.Relaunch(arguments))
-            .ContinueWith(task => SafeInvoke(() => OnElevatedRunDone(task.Status == TaskStatus.RanToCompletion ? task.Result : null)));
+            .ContinueWith(task => SafeInvoke(() => OnElevatedRunDone(task)));
     }
 
-    private void OnElevatedRunDone(int? exitCode)
+    private void OnElevatedRunDone(Task<int?> task)
     {
-        if (exitCode is int code)
+        Exception? failure = task.Exception?.GetBaseException();
+        if (failure is null && task.Result is int code)
         {
             ExitCode = code;
             Close();
             return;
         }
 
+        string? logPath = failure is not null && _session.Log.WriteFailure(failure) ? _session.Log.FilePath : null;
         Show();
-        MessageBox.Show(this, _text.ElevationDeclined, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        MessageBox.Show(this, _text.ElevationProblem(failure?.Message, logPath), Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
     }
 
     // The UAC shield on a button whose action asks for administrator rights.
@@ -346,19 +359,16 @@ internal sealed class WizardForm : Form
     private void Finish(Task<uint> task)
     {
         _busy = false;
-        uint result = task.Status == TaskStatus.RanToCompletion ? task.Result : MsiApi.InstallFailure;
-        if (task.Exception is not null)
-        {
-            _pages.Log.AppendText(task.Exception.GetBaseException().Message + Environment.NewLine);
-        }
-
+        Exception? failure = task.Exception?.GetBaseException();
+        uint result = failure is null ? task.Result : MsiCommandLines.FailureCode(failure);
         ExitCode = (int)result;
         if (!MsiCommandLines.IsSuccess(result))
         {
             _animator.Stop();
-            MessageBox.Show(this, _text.Failed(result), Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
-            SetCompleteText(_text.Failed(result), string.Empty, launch: false);
-            ShowPage(WizardPage.Complete);
+            bool logged = failure is null ? File.Exists(_session.Log.FilePath) : _session.Log.WriteFailure(failure);
+            string? logPath = logged ? _session.Log.FilePath : null;
+            MessageBox.Show(this, _text.FailedHeader + "\n" + _text.Failed(result, failure?.Message, logPath), Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
+            ShowFailure(result, logPath);
             return;
         }
 
@@ -379,10 +389,19 @@ internal sealed class WizardForm : Form
         _animator.Finish();
     }
 
+    // The cause was in the message box; the page keeps the code and the path of the log.
+    private void ShowFailure(uint code, string? logPath)
+    {
+        SetCompleteText(_text.FailedHeader, _text.Failed(code, null, logPath), launch: false);
+        ShowPage(WizardPage.Complete);
+    }
+
     private void SetCompleteText(string header, string info, bool launch)
     {
         _pages.CompleteHeader.Text = header;
         _pages.CompleteInfo.Text = info;
+        // Without the launch box, its room goes to the text: a failure gives the path of the log on several lines.
+        _pages.CompleteInfo.Height = launch ? 40 : 96;
         _pages.LaunchBox.Visible = launch;
         _pages.LaunchBox.Checked = launch;
     }
@@ -409,9 +428,10 @@ internal sealed class WizardForm : Form
     private void OpenLog()
     {
         // Opened through the user's shell (explorer.exe), not as a child of this possibly elevated process: only the .log the setup itself named.
-        if (File.Exists(_session.LogPath) && string.Equals(Path.GetExtension(_session.LogPath), ".log", StringComparison.OrdinalIgnoreCase))
+        string path = _session.Log.FilePath;
+        if (File.Exists(path) && string.Equals(Path.GetExtension(path), ".log", StringComparison.OrdinalIgnoreCase))
         {
-            Process.Start(new ProcessStartInfo(WindowsPrograms.Explorer, $"\"{_session.LogPath}\"") { UseShellExecute = false })?.Dispose();
+            Process.Start(new ProcessStartInfo(WindowsPrograms.Explorer, $"\"{path}\"") { UseShellExecute = false })?.Dispose();
         }
     }
 

@@ -1,4 +1,5 @@
 using System;
+using System.ComponentModel;
 
 namespace LyraEuropa.Installer.Setup;
 
@@ -36,14 +37,20 @@ internal sealed class MsiOperation
     public uint Uninstall(string productCode) =>
         Run(() => MsiApi.MsiConfigureProductEx(productCode, MsiApi.InstallLevelDefault, MsiApi.InstallStateAbsent, MsiCommandLines.Uninstall()));
 
+    /// <exception cref="LogUnavailableException">Windows Installer refused the log: <paramref name="call"/> was not made.</exception>
     private uint Run(Func<uint> call)
     {
         MsiApi.InstallUiHandler handler = OnMessage;
         int previousLevel = MsiApi.MsiSetInternalUI(MsiApi.UiLevelNone, IntPtr.Zero);
         MsiApi.InstallUiHandler? previousHandler = MsiApi.MsiSetExternalUI(handler, HandledMessages, IntPtr.Zero);
-        MsiApi.MsiEnableLog(MsiApi.LogVerbose, _logPath, MsiApi.LogAppendFlushEachLine);
         try
         {
+            uint logging = MsiApi.MsiEnableLog(MsiApi.LogVerbose, _logPath, MsiApi.LogAppendFlushEachLine);
+            if (logging != MsiApi.Success)
+            {
+                throw new LogUnavailableException(_logPath, new Win32Exception((int)logging));
+            }
+
             return call();
         }
         finally

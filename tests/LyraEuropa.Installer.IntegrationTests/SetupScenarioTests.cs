@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using LyraEuropa.Installer.Setup;
 using LyraEuropa.Installer.Tests;
 using LyraEuropa.Installer.Tests.Guards;
 using Shouldly;
@@ -14,6 +15,7 @@ public sealed class SetupScenarioTests : IClassFixture<FixtureProduct>, IDisposa
     private const int Success = 0;
     private const int SuccessRestartRequired = 3010;
     private const int InstallFailure = 1603;
+    private const int LogFailure = 1622;
     private const int AnotherVersionInstalled = 1638;
 
     private readonly FixtureProduct _fixture;
@@ -291,6 +293,94 @@ public sealed class SetupScenarioTests : IClassFixture<FixtureProduct>, IDisposa
         finally
         {
             File.Delete(log);
+        }
+    }
+
+    [IntegrationFact]
+    public void A_log_that_cannot_be_written_stops_the_setup_before_it_installs()
+    {
+        string missing = Path.Combine(Path.GetTempPath(), $"oe-fixture-missing-{Guid.NewGuid():N}", "setup.log");
+
+        (int exitCode, string output) = ProcessRunner.Run(_fixture.SetupV1, "/quiet", "/log", missing);
+
+        exitCode.ShouldBe(LogFailure, output);
+        output.ShouldContain(missing);
+        FixtureProduct.Entries().ShouldBeEmpty();
+        Directory.Exists(FixtureProduct.InstallFolder).ShouldBeFalse();
+    }
+
+    [IntegrationFact]
+    public void A_first_install_for_all_users_ignores_the_folder_recorded_by_the_user()
+    {
+        string planted = Path.Combine(Path.GetTempPath(), $"oe-fixture-planted-{Guid.NewGuid():N}");
+        FixtureProduct.RecordUserInstallFolder(planted);
+        try
+        {
+            (int exitCode, string log) = _fixture.Run(_fixture.SetupV1);
+
+            exitCode.ShouldBe(Success, Tail(log));
+            File.Exists(Path.Combine(FixtureProduct.InstallFolder, FixtureProduct.MainExecutable)).ShouldBeTrue();
+            Directory.Exists(planted).ShouldBeFalse();
+        }
+        finally
+        {
+            FixtureProduct.RemoveSettings(perUser: true);
+        }
+    }
+
+    [IntegrationFact]
+    public void An_update_of_an_older_install_for_all_users_stays_in_the_folder_windows_installer_knows()
+    {
+        string root = Path.Combine(Path.GetTempPath(), $"oe-fixture-older-{Guid.NewGuid():N}");
+        string chosen = Path.Combine(root, "Chosen");
+        string planted = Path.Combine(root, "Planted");
+        try
+        {
+            _fixture.Run(_fixture.SetupV1, $"INSTALLFOLDER={chosen}").ExitCode.ShouldBe(Success);
+            // As an older installation left it: nothing under HKLM, a folder under HKCU.
+            FixtureProduct.RemoveSettings(perUser: false);
+            FixtureProduct.RecordUserInstallFolder(planted);
+
+            (int exitCode, string log) = _fixture.Run(_fixture.SetupV2);
+
+            exitCode.ShouldBe(Success, Tail(log));
+            File.ReadAllText(Path.Combine(chosen, FixtureProduct.DataFile)).ShouldBe("version 2.0.0");
+            Directory.Exists(planted).ShouldBeFalse();
+        }
+        finally
+        {
+            FixtureProduct.RemoveSettings(perUser: true);
+            UninstallAndRemoveFolder();
+            if (Directory.Exists(root))
+            {
+                Directory.Delete(root, recursive: true);
+            }
+        }
+    }
+
+    [IntegrationFact]
+    public void The_elevated_copy_installs_without_loading_what_lies_beside_the_downloaded_setup()
+    {
+        string downloads = Path.Combine(Path.GetTempPath(), $"oe-fixture-downloads-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(downloads);
+        try
+        {
+            string setup = Path.Combine(downloads, "Fixture-Setup.exe");
+            File.Copy(_fixture.SetupV1, setup);
+            PlantedFiles.Beside(setup);
+
+            // The run is already elevated, so the setup would not start its copy itself: started here as it does.
+            using PrivateCopy copy = PrivateCopy.Create(setup, Path.GetTempPath());
+            using Process elevated = Process.Start(copy.StartInfo("/quiet /permachine"))!;
+            elevated.WaitForExit();
+
+            elevated.ExitCode.ShouldBe(Success);
+            FixtureProduct.Entries().ShouldHaveSingleItem().PerUser.ShouldBeFalse();
+            File.Exists(PlantedFiles.Witness(setup)).ShouldBeFalse();
+        }
+        finally
+        {
+            Directory.Delete(downloads, recursive: true);
         }
     }
 

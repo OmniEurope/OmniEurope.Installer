@@ -43,6 +43,8 @@
     <ProjectReference Include="..\..\src\LyraEuropa.Installer.Tool\LyraEuropa.Installer.Tool.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="..\..\src\LyraEuropa.Installer.Setup\LyraEuropa.Installer.Setup.csproj"
                       ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" UndefineProperties="TargetFramework" />
+    <ProjectReference Include="..\LyraEuropa.Installer.PlantedManager\LyraEuropa.Installer.PlantedManager.csproj"
+                      ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" UndefineProperties="TargetFramework" />
   </ItemGroup>
 
   <ItemGroup>
@@ -60,9 +62,19 @@
     <Compile Include="..\..\src\LyraEuropa.Installer.Setup\PrivateFolder.cs" Link="SetupHost\PrivateFolder.cs" />
     <Compile Include="..\..\src\LyraEuropa.Installer.Setup\LockedFile.cs" Link="SetupHost\LockedFile.cs" />
     <Compile Include="..\..\src\LyraEuropa.Installer.Setup\WindowsPrograms.cs" Link="SetupHost\WindowsPrograms.cs" />
+    <Compile Include="..\..\src\LyraEuropa.Installer.Setup\PrivateCopy.cs" Link="SetupHost\PrivateCopy.cs" />
+    <Compile Include="..\..\src\LyraEuropa.Installer.Setup\SetupLog.cs" Link="SetupHost\SetupLog.cs" />
+    <Compile Include="..\..\src\LyraEuropa.Installer.Setup\LogUnavailableException.cs" Link="SetupHost\LogUnavailableException.cs" />
+    <Compile Include="..\..\src\LyraEuropa.Installer.Setup\AfterSuccess.cs" Link="SetupHost\AfterSuccess.cs" />
+    <Compile Include="..\..\src\LyraEuropa.Installer.Setup\RecordedChoices.cs" Link="SetupHost\RecordedChoices.cs" />
+    <Compile Include="..\..\src\LyraEuropa.Installer.Setup\WizardText.cs" Link="SetupHost\WizardText.cs" />
   </ItemGroup>
 
   <ItemGroup>
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>PlantedManager</_Parameter1>
+      <_Parameter2>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\LyraEuropa.Installer.PlantedManager\bin\$(Configuration)\net472\LyraEuropa.Installer.PlantedManager.dll'))</_Parameter2>
+    </AssemblyAttribute>
     <None Include="Samples\*.json" CopyToOutputDirectory="PreserveNewest" />
     <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
       <_Parameter1>InstallerTool</_Parameter1>
