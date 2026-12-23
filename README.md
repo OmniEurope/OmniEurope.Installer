@@ -178,6 +178,15 @@ or is cancelled, Windows Installer rolls back to the former version. This needs 
 `DisableRollback`, or the `DISABLEROLLBACK` property turns it off) and enough free disk space to keep the replaced files
 until the end; without either, a failed update can leave the machine without the product.
 
+### Updating with the MSI alone
+
+An update run with the MSI itself (`msiexec`, Group Policy) keeps the folder, the language and the options of the installed
+version, as the setup does: the MSI reads what the registry component of `setup.settingsKey` recorded (`InstallFolder`,
+`Language` and the `settingName` of each option, each holding the property alone, such as `[INSTALLFOLDER]`), under HKLM for an
+installation for all users and under HKCU for a per-user one. A property given on the command line wins. An option that the
+installed version did not have takes its default value; to tell it from an unchecked one, the MSI adds the value
+`RecordedOptions` to that component. A first installation, or a product that records nothing, uses the default values.
+
 ### Upgrading a very old installation
 
 An installation for all users that recorded nothing for the machine, and whose folder Windows Installer cannot give (one
@@ -241,8 +250,9 @@ A second job runs `tests/LyraEuropa.Installer.IntegrationTests`: the setup execu
 throwaway fixture product (install, then uninstall leaving no file, folder, shortcut, entry or setting; update to a
 single entry; refused downgrade; running application closed; former setup entry removed; file held by another
 program giving `3010` without restart; repair; failed update that keeps the installed version; unwritable log refused before
-installing; folder recorded by the user ignored for an installation for all users; elevated private copy). These tests install on the machine, so they never run on a developer
-machine or a plain build agent: see "Tests that install" below. Without the isolation, or on another platform, they are
+installing; folder recorded by the user ignored for an installation for all users; elevated private copy; update by the MSI alone that keeps the folder and the options; file of the user in the install
+folder neither replaced nor deleted). These tests install on the machine, so they never run on a developer machine or a
+plain build agent: see "Tests that install" below. Without the isolation, or on another platform, they are
 reported as skipped with their reason (never as passed).
 
 ### Tests that install

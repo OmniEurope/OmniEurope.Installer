@@ -48,7 +48,7 @@ internal static partial class ProductDefinitionValidator
         foreach ((string property, string value) in definition.Properties)
         {
             Require(errors, IsPublicProperty(property), $"property '{property}' must be a public (upper-case) identifier");
-            Require(errors, !ReservedProperties.Contains(property), $"property '{property}' is set by the package itself");
+            Require(errors, !ReservedProperties.Contains(property) && !property.StartsWith("OE_RECORDED_", StringComparison.Ordinal), $"property '{property}' is set by the package itself");
             Require(errors, value is not null, $"property '{property}' has no value");
         }
     }

@@ -23,6 +23,7 @@ public sealed class FixtureProduct : IDisposable
     public const string MainExecutable = "FixtureApp.exe";
     public const string DataFile = "data.txt";
     public const string AddedFile = "added.txt";
+    public const string ShortcutOption = "INSTALL_SHORTCUT";
     public const string SettingsKey = @"Software\LyraEuropa\InstallerFixture\Installer";
     public const string OptInVariable = IsolatedMachine.OptInVariable;
 
@@ -43,7 +44,7 @@ public sealed class FixtureProduct : IDisposable
         {
             // xunit builds the class fixture even when every scenario is skipped (see IntegrationFactAttribute):
             // an inert fixture, which no scenario can reach, keeps those runs reported as skipped, not failed.
-            HostExecutable = SetupV1 = SetupV2 = SetupV3 = MsiV1 = string.Empty;
+            HostExecutable = SetupV1 = SetupV2 = SetupV3 = MsiV1 = MsiV2 = string.Empty;
             _inert = true;
             return;
         }
@@ -63,7 +64,7 @@ public sealed class FixtureProduct : IDisposable
 
         RemoveLeftovers();
         (MsiV1, SetupV1) = BuildSetup("1.0.0");
-        (_, SetupV2) = BuildSetup("2.0.0");
+        (MsiV2, SetupV2) = BuildSetup("2.0.0");
         (_, SetupV3) = BuildSetup("3.0.0", AddedFile);
     }
 
@@ -81,6 +82,9 @@ public sealed class FixtureProduct : IDisposable
 
     /// <summary>The MSI of version 1.0.0 alone, as a Group Policy assignment deploys it.</summary>
     public string MsiV1 { get; }
+
+    /// <summary>The MSI of version 2.0.0 alone, for an update without the setup.</summary>
+    public string MsiV2 { get; }
 
     public static string InstallFolder =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "LyraEuropa.Tests", "Fixture");
@@ -228,6 +232,7 @@ public sealed class FixtureProduct : IDisposable
                     Name = Name,
                     RegistryKey = @"Software\LyraEuropa\InstallerFixture",
                     RegistryName = "StartMenuShortcut",
+                    Condition = ShortcutOption,
                 },
             ],
             RegistryComponents =
@@ -237,10 +242,20 @@ public sealed class FixtureProduct : IDisposable
                     Id = "InstallerSettings",
                     Root = RegistryRoot.Installation,
                     Key = SettingsKey,
-                    Values = [new RegistryValueDefinition { Name = "InstallFolder", Type = RegistryValueType.String, Value = "[INSTALLFOLDER]" }],
+                    Values =
+                    [
+                        new RegistryValueDefinition { Name = "InstallFolder", Type = RegistryValueType.String, Value = "[INSTALLFOLDER]" },
+                        new RegistryValueDefinition { Name = "Shortcut", Type = RegistryValueType.String, Value = $"[{ShortcutOption}]" },
+                    ],
                 },
             ],
-            Setup = new SetupDefinition { SettingsKey = SettingsKey, LegacyBundleUpgradeCodes = [LegacyBundleCode] },
+            Properties = new Dictionary<string, string> { [ShortcutOption] = "1" },
+            Setup = new SetupDefinition
+            {
+                SettingsKey = SettingsKey,
+                LegacyBundleUpgradeCodes = [LegacyBundleCode],
+                Options = [new SetupOptionDefinition { Property = ShortcutOption, SettingName = "Shortcut", LabelFr = "Raccourci", LabelEn = "Shortcut" }],
+            },
         };
         MsiBuildResult msi = MsiPackageBuilder.Build(definition, new MsiBuildRequest(source, version, _temp.Combine($"fixture-{version}.msi")));
         string setup = _temp.Combine($"fixture-{version}-Setup.exe");

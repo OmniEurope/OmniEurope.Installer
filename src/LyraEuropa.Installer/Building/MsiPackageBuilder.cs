@@ -132,7 +132,7 @@ public static partial class MsiPackageBuilder
         rows.WriteFeature(database);
         // Last: files and shortcuts create their directories on first use.
         directories.Write(database);
-        StandardSequences.Write(database);
+        StandardSequences.Write(database, rows.WriteRecordedSettings(database));
 
         string cabinetPath = Path.Combine(workFolder, CabinetName);
         CabinetWriter.Write(cabinetPath, cabinetEntries);

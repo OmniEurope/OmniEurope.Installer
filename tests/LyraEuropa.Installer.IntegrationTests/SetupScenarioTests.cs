@@ -295,6 +295,38 @@ public sealed class SetupScenarioTests : IClassFixture<FixtureProduct>, IDisposa
     }
 
     [IntegrationFact]
+    public void An_update_by_the_msi_alone_keeps_the_folder_and_the_options_for_all_users() => UpdateByTheMsiAlone("/permachine", "ALLUSERS=1");
+
+    [IntegrationFact]
+    public void An_update_by_the_msi_alone_keeps_the_folder_and_the_options_of_one_user() => UpdateByTheMsiAlone("/peruser", "ALLUSERS=2", "MSIINSTALLPERUSER=1");
+
+    private void UpdateByTheMsiAlone(string scope, params string[] context)
+    {
+        string root = Path.Combine(Path.GetTempPath(), $"oe-fixture-chosen-{Guid.NewGuid():N}");
+        string chosen = Path.Combine(root, "Chosen");
+        try
+        {
+            _fixture.Run(_fixture.SetupV1, scope, $"INSTALLFOLDER={chosen}", $"{FixtureProduct.ShortcutOption}=").ExitCode.ShouldBe(Success);
+
+            (int exitCode, string output) = ProcessRunner.Run("msiexec.exe", ["/i", _fixture.MsiV2, "/qn", "REBOOT=ReallySuppress", .. context]);
+
+            exitCode.ShouldBe(Success, output);
+            FixtureProduct.Entries().ShouldHaveSingleItem().Version.ShouldBe("2.0.0");
+            File.ReadAllText(Path.Combine(chosen, FixtureProduct.DataFile)).ShouldBe("version 2.0.0");
+            File.Exists(FixtureProduct.StartMenuShortcut).ShouldBeFalse("the option left unchecked");
+            File.Exists(FixtureProduct.UserStartMenuShortcut).ShouldBeFalse("the option left unchecked");
+        }
+        finally
+        {
+            UninstallAndRemoveFolder();
+            if (Directory.Exists(root))
+            {
+                Directory.Delete(root, recursive: true);
+            }
+        }
+    }
+
+    [IntegrationFact]
     public void A_log_that_cannot_be_written_stops_the_setup_before_it_installs()
     {
         string missing = Path.Combine(Path.GetTempPath(), $"oe-fixture-missing-{Guid.NewGuid():N}", "setup.log");

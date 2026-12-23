@@ -31,6 +31,9 @@ Notable changes to this project are documented here, following the Keep a Change
 
 ### Fixed
 
+- An update run with the MSI alone (`msiexec`, Group Policy) keeps the folder, the language and the options that the installed
+  version recorded; it went back to the default ones. The MSI reads them itself, with standard Windows Installer
+  tables only, from the package built with this version onwards.
 - An installation into a folder that already holds a file with the name of a product file is refused before anything is
   changed (`1603` with `/quiet`): that file was replaced, then deleted by the uninstall. "Browse" proposes a sub-folder named
   after the product when the picked folder is not empty.

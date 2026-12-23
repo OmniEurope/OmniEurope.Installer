@@ -86,6 +86,11 @@ internal static class MsiSampleData
             Insert(table, ["Action", "Condition", "Sequence"], "CostInitialize", null, 800);
         }
 
+        Insert("AppSearch", ["Property", "Signature_"], "OE_RECORDED_M0", "OE_RECORDED_M0");
+        Insert("Signature", ["Signature", "FileName", "MinSize"], "Found", "Sample.exe", 70_000);
+        Insert("RegLocator", ["Signature_", "Root", "Key", "Name", "Type"], "OE_RECORDED_M0", 2, "Software\\Sample", "Path", 18);
+        Insert("CustomAction", ["Action", "Type", "Source", "Target"], "OeRecorded1", 51, "INSTALLFOLDER", "[OE_RECORDED_M0]");
+
         run(MsiSchema.InsertStatement("_Streams", "Name", "Data"), ["product.cab", new MsiStream(cabinetPath)]);
     }
 }
