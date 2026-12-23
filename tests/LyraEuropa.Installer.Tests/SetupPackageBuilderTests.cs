@@ -93,6 +93,46 @@ public sealed class SetupPackageBuilderTests : IDisposable
         Should.Throw<InvalidDataException>(() => SetupPackageBuilder.Build(other, new SetupBuildRequest(SetupHost, msi, null, _icon, _temp.Combine("x.exe"))));
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("{\\rt")]
+    [InlineData("European Union Public Licence, as plain text")]
+    [InlineData(" {\\rtf1 a leading space, which the wizard's text box refuses}")]
+    public void A_license_that_is_empty_or_not_rtf_is_refused_without_writing_output(string content)
+    {
+        (ProductDefinition definition, string msi) = BuildMsi();
+        string license = _temp.WriteFile("license.rtf", System.Text.Encoding.ASCII.GetBytes(content));
+        string output = _temp.Combine("out", "App-Setup.exe");
+
+        Should.Throw<InvalidDataException>(() => SetupPackageBuilder.Build(definition, new SetupBuildRequest(SetupHost, msi, license, _icon, output)))
+            .Message.ShouldContain("license.rtf");
+        File.Exists(output).ShouldBeFalse();
+        File.Exists(output + ".tmp").ShouldBeFalse();
+    }
+
+    [Fact]
+    public void A_main_executable_that_the_msi_does_not_install_is_refused_without_writing_output()
+    {
+        (ProductDefinition definition, string msi) = BuildMsi();
+        string output = _temp.Combine("out", "App-Setup.exe");
+
+        Should.Throw<InvalidDataException>(() => SetupPackageBuilder.Build(definition with { MainExecutable = "Other.exe" }, new SetupBuildRequest(SetupHost, msi, null, _icon, output)))
+            .Message.ShouldContain("Other.exe");
+        File.Exists(output).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void A_main_executable_written_in_another_letter_case_is_the_installed_one()
+    {
+        (ProductDefinition definition, string msi) = BuildMsi();
+        string output = _temp.Combine("App-Setup.exe");
+
+        SetupPackageBuilder.Build(definition with { MainExecutable = "SAMPLE.exe" }, new SetupBuildRequest(SetupHost, msi, null, _icon, output));
+
+        using var input = File.OpenRead(output);
+        SetupPayload.Read(input).Config.MainComponentId.ShouldBe(MsiNames.StableGuid(definition.UpgradeCode, "file:Sample.exe"));
+    }
+
     [Fact]
     public void A_file_without_payload_is_refused()
     {

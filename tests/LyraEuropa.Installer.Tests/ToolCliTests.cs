@@ -93,8 +93,9 @@ public sealed class ToolCliTests : IDisposable
             writer.Write("OESETUP2"u8.ToArray());
         }
 
-        // The invalid trailer is rejected before MSI extraction, product lookup or elevation.
-        ProcessRunner.Run(damaged, "/quiet").ExitCode.ShouldBe(1603);
+        // The invalid trailer is rejected before MSI extraction, product lookup or elevation. /render-pages never
+        // installs: even if the check failed, the run would only draw the wizard.
+        ProcessRunner.Run(damaged, "/quiet", "/render-pages", _temp.Combine("pages")).ExitCode.ShouldBe(1603);
     }
 
     [WindowsFact]

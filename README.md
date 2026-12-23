@@ -125,7 +125,9 @@ lyra-installer setup --definition product.json --msi App-1.2.3.msi `
 
 `--icon` is the executable whose icon the setup shows. `--host` is the setup host, built from
 `src/LyraEuropa.Installer.Setup` (.NET Framework 4.7.2, part of Windows); it is optional and defaults to the host
-bundled next to the tool. Without `--host` and without a bundled host, the tool stops with an error.
+bundled next to the tool. Without `--host` and without a bundled host, the tool stops with an error. `--license` is an
+RTF document: an empty or plain-text file is refused, as is an MSI that does not install the definition's
+`mainExecutable`.
 
 ## Running the setup executable
 
@@ -155,6 +157,9 @@ Before installing, updating, repairing or uninstalling, the setup closes the app
 folder. An instance it cannot identify, or one started from another folder, is left running and reported in the log
 (`left running`).
 
+An update removes the former version and installs the new one in a single Windows Installer transaction: when it fails
+or is cancelled, Windows Installer rolls back to the former version.
+
 ## Development
 
 ```powershell
@@ -174,7 +179,7 @@ files. Both jobs reject missing, empty or unsuccessful TRX results.
 A second job runs `tests/LyraEuropa.Installer.IntegrationTests`: the setup executable is run for real, quietly, on a
 throwaway fixture product (install, then uninstall leaving no file, folder, shortcut, entry or setting; update to a
 single entry; refused downgrade; running application closed; former setup entry removed; file held by another
-program giving `3010` without restart). These tests install on the machine, so they never run on a developer
+program giving `3010` without restart; repair; failed update that keeps the installed version). These tests install on the machine, so they never run on a developer
 machine or a plain build agent: see "Tests that install" below. Without the isolation, or on another platform, they are
 reported as skipped with their reason (never as passed).
 
@@ -204,7 +209,7 @@ dotnet test --project tests/LyraEuropa.Installer.Tests/LyraEuropa.Installer.Test
 ```
 
 A guard test (`HostInstallGuardTests`) fails the default suite when a test reaches `msiexec` or
-`MsiInstallProduct` without `IsolatedMachineFact`, or when a test of the integration project is not an
+`MsiInstallProduct`, or starts a built setup without `/render-pages`, and is not an `IsolatedMachineFact`, or when a test of the integration project is not an
 `IntegrationFact`.
 
 The library and the tool run on Windows and Linux; only `msi.dll` (the Windows Installer database engine, behind
