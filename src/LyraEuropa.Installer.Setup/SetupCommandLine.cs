@@ -17,6 +17,8 @@ internal sealed class SetupCommandLine
     private const string PerUserSwitch = "/peruser";
     private const string PerMachineSwitch = "/permachine";
     private const string LanguageSwitch = "/lang";
+    private const string LogSwitch = "/log";
+    private const string ShortLogSwitch = "/l";
 
     private SetupCommandLine()
     {
@@ -64,8 +66,8 @@ internal sealed class SetupCommandLine
                 case LanguageSwitch:
                     result.Language = LanguageAfter(arguments, ref index, argument);
                     break;
-                case "/log":
-                case "/l":
+                case LogSwitch:
+                case ShortLogSwitch:
                     result.LogPath = ValueAfter(arguments, ref index, argument);
                     break;
                 case "/render-pages":
@@ -83,8 +85,10 @@ internal sealed class SetupCommandLine
     /// <summary>
     /// The arguments of the same run started again with administrator rights: the context becomes per machine and,
     /// when the wizard already asked it, the language is carried over so that the wizard does not ask again.
+    /// <paramref name="fullLogPath"/> replaces the log path given on the command line, if any: the elevated run starts
+    /// from another folder, where a relative path would name another file.
     /// </summary>
-    public static List<string> ForElevation(IReadOnlyList<string> arguments, string? language)
+    public static List<string> ForElevation(IReadOnlyList<string> arguments, string? language, string fullLogPath)
     {
         var result = new List<string>();
         for (int index = 0; index < arguments.Count; index++)
@@ -92,6 +96,12 @@ internal sealed class SetupCommandLine
             string argument = arguments[index].ToLowerInvariant();
             if (argument == LanguageSwitch)
             {
+                index++;
+            }
+            else if (argument is LogSwitch or ShortLogSwitch)
+            {
+                result.Add(arguments[index]);
+                result.Add(fullLogPath);
                 index++;
             }
             else if (argument is not (PerUserSwitch or PerMachineSwitch))

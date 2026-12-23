@@ -95,7 +95,13 @@ public sealed class ToolCliTests : IDisposable
 
         // The invalid trailer is rejected before MSI extraction, product lookup or elevation. /render-pages never
         // installs: even if the check failed, the run would only draw the wizard.
-        ProcessRunner.Run(damaged, "/quiet", "/render-pages", _temp.Combine("pages")).ExitCode.ShouldBe(1603);
+        string log = _temp.Combine("damaged.log");
+        (int exitCode, string output) = ProcessRunner.Run(damaged, "/quiet", "/log", log, "/render-pages", _temp.Combine("pages"));
+
+        exitCode.ShouldBe(1603, output);
+        // The cause is in the log, although no product (hence no session) could be read.
+        File.ReadAllText(log, System.Text.Encoding.Unicode).ShouldContain("Setup failed: InvalidDataException: The setup program carries no product.");
+        output.ShouldContain($"Log: {log}");
     }
 
     [WindowsFact]
@@ -116,10 +122,11 @@ public sealed class ToolCliTests : IDisposable
         }
 
         // /render-pages never installs: even if the check failed, the run would only draw the wizard.
-        (int exitCode, string log) = ProcessRunner.Run(output, "/quiet", "/render-pages", _temp.Combine("pages"));
+        (int exitCode, string log) = ProcessRunner.Run(output, "/quiet", "/log", _temp.Combine("tampered.log"), "/render-pages", _temp.Combine("pages"));
 
         exitCode.ShouldBe(1603, log);
         log.ShouldContain("does not match");
+        File.ReadAllText(_temp.Combine("tampered.log"), System.Text.Encoding.Unicode).ShouldContain("does not match");
     }
 
     [WindowsFact]
@@ -133,10 +140,33 @@ public sealed class ToolCliTests : IDisposable
 
         // .NET Framework refuses '|' in a path (ArgumentException) after the payload is read, before any MSI operation:
         // the widened failure filter turns it into a Windows Installer failure code, not a crash.
-        (int exitCode, string log) = ProcessRunner.Run(output, "/quiet", "/render-pages", _temp.Combine("pa|ges"));
+        (int exitCode, string log) = ProcessRunner.Run(output, "/quiet", "/log", _temp.Combine("malformed.log"), "/render-pages", _temp.Combine("pa|ges"));
 
         exitCode.ShouldBe(1603, log);
         log.ShouldContain("Setup failed: ");
+    }
+
+    [WindowsFact]
+    public void A_configuration_planted_beside_the_setup_is_read_by_the_original_but_never_by_the_private_copy()
+    {
+        string msi = BuildMsi();
+        string output = _temp.Combine("downloads", "App-Setup.exe");
+        (int code, string text) = Run("setup", "--definition", Definition, "--msi", msi, "--host", Host,
+            "--icon", Icon, "--output", output);
+        code.ShouldBe(0, text);
+        PlantedFiles.Beside(output);
+
+        // The weakness itself: the .NET Framework loads the planted code before Main (/render-pages never installs).
+        ProcessRunner.Run(output, "/quiet", "/render-pages", _temp.Combine("original")).ExitCode.ShouldBe(0);
+        File.Exists(PlantedFiles.Witness(output)).ShouldBeTrue();
+        File.Delete(PlantedFiles.Witness(output));
+
+        // The same program, from the copy the elevated instance runs from.
+        using PrivateCopy copy = PrivateCopy.Create(output, _temp.Path);
+        ProcessRunner.Run(copy.FilePath, "/quiet", "/render-pages", _temp.Combine("copy")).ExitCode.ShouldBe(0);
+        Directory.EnumerateFiles(_temp.Combine("copy")).Count().ShouldBe(Directory.EnumerateFiles(_temp.Combine("original")).Count());
+        File.Exists(PlantedFiles.Witness(output)).ShouldBeFalse();
+        File.Exists(PlantedFiles.Witness(copy.FilePath)).ShouldBeFalse();
     }
 
     private string BuildMsi()

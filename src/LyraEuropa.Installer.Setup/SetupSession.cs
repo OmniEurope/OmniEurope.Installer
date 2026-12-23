@@ -19,7 +19,7 @@ internal sealed class SetupSession : IDisposable
     private readonly LockedFile? _license;
     private bool _insideMsi;
 
-    private SetupSession(SetupConfig config, LockedFile msi, LockedFile? license, string workFolder, string logPath)
+    private SetupSession(SetupConfig config, LockedFile msi, LockedFile? license, string workFolder, SetupLog log)
     {
         Config = config;
         _msi = msi;
@@ -27,7 +27,7 @@ internal sealed class SetupSession : IDisposable
         MsiPath = msi.Path;
         LicensePath = license?.Path;
         _workFolder = workFolder;
-        LogPath = logPath;
+        Log = log;
         Installed = InstalledProduct.Find(config.UpgradeCode);
         Mode = SetupDecision.Decide(Installed?.ProductCode, Installed?.Version, config.ProductCode, config.ProductVersion);
         Scope = Installed?.Scope;
@@ -39,7 +39,7 @@ internal sealed class SetupSession : IDisposable
 
     public string? LicensePath { get; }
 
-    public string LogPath { get; }
+    public SetupLog Log { get; }
 
     public InstalledProduct? Installed { get; }
 
@@ -83,7 +83,8 @@ internal sealed class SetupSession : IDisposable
                 license = LockedFile.Lock(licensePath, null);
             }
 
-            string log = logPath ?? Path.Combine(Path.GetTempPath(), $"{fileName}-Setup-{DateTime.Now:yyyyMMdd-HHmmss}.log");
+            // A relative path is resolved here, once: the elevated instance starts from another folder.
+            var log = new SetupLog(logPath is null ? SetupLog.DefaultPath($"{config.ProductName}-Setup") : Path.GetFullPath(logPath));
             return new SetupSession(config, msi, license, workFolder, log);
         }
         catch
@@ -91,31 +92,31 @@ internal sealed class SetupSession : IDisposable
             // No session owns the folder yet: a damaged payload or a full disk must not leave a half MSI behind.
             license?.Dispose();
             msi?.Dispose();
-            Directory.Delete(workFolder, recursive: true);
+            PrivateFolder.Remove(workFolder);
             throw;
         }
     }
 
-    /// <summary>The default folder of a first installation in <paramref name="scope"/>: Program Files, or the user's Programs folder.</summary>
-    public string DefaultInstallFolder(InstallScope scope) => InstallChoices.Defaults(Config, ProgramsFolder(scope)).InstallFolder;
-
-    /// <summary>The defaults of <paramref name="scope"/>, overridden by what the installation in that context recorded.</summary>
+    /// <summary>The defaults of <paramref name="scope"/>, overridden by what the installation in that context recorded (see <see cref="RecordedChoices"/>).</summary>
     public InstallChoices InitialChoices(InstallScope scope)
     {
-        InstallChoices choices = InstallChoices.Defaults(Config, ProgramsFolder(scope));
-        using RegistryKey? settings = OpenSettings(scope);
-        if (settings is not null)
-        {
-            choices.ApplySettings(name => settings.GetValue(name) as string, Config);
-        }
+        // The MSI records the choices in the installation's hive: HKCU per user, HKLM per machine (64-bit view, as its
+        // 64-bit components write them).
+        using RegistryKey localMachine = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
+        using RegistryKey? machine = localMachine.OpenSubKey(Config.SettingsKey);
+        using RegistryKey? user = Registry.CurrentUser.OpenSubKey(Config.SettingsKey);
+        return RecordedChoices.Read(Config, scope, Installed?.Scope, ProgramsFolder(scope), InstalledFolder(), Reader(machine), Reader(user));
 
-        return choices;
+        static Func<string, string?>? Reader(RegistryKey? key) => key is null ? null : name => key.GetValue(name) as string;
     }
 
     /// <summary>Runs <paramref name="action"/>; returns the Windows Installer result (0 or 3010 on success, see <see cref="MsiCommandLines"/>).</summary>
+    /// <exception cref="LogUnavailableException">The log cannot be written: nothing was changed.</exception>
     public uint Run(SetupAction action, InstallChoices choices, IDictionary<string, string> overrides)
     {
         InstallScope scope = Scope ?? throw new InvalidOperationException("The installation context is not chosen.");
+        // Before anything is touched: a log that cannot be written must not be found out once the product is installed.
+        Log.Open($"{action} {Config.ProductName} {Config.ProductVersion} ({scope})");
         if (action != SetupAction.Uninstall)
         {
             // The package Windows Installer is about to read is still the one the setup carries; checked before the
@@ -127,7 +128,7 @@ internal sealed class SetupSession : IDisposable
         string? installFolder = InstalledFolder() ?? choices.InstallFolder;
         RunningApplication.Close(installFolder, Config.MainExecutable, Report);
 
-        var operation = new MsiOperation(LogPath);
+        var operation = new MsiOperation(Log.FilePath);
         operation.ProgressChanged += percent => ProgressChanged?.Invoke(percent);
         operation.Message += Report;
         _insideMsi = true;
@@ -149,7 +150,7 @@ internal sealed class SetupSession : IDisposable
         Report($"Windows Installer result: {result}");
         if (MsiCommandLines.IsSuccess(result))
         {
-            RemoveLegacyBundles();
+            AfterSuccess.Run("Removing the former setup entries", RemoveLegacyBundles, Report);
         }
 
         return result;
@@ -177,16 +178,7 @@ internal sealed class SetupSession : IDisposable
     {
         _license?.Dispose();
         _msi.Dispose();
-        try
-        {
-            Directory.Delete(_workFolder, recursive: true);
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            // Windows Installer may still hold the package for a moment; %TEMP% cleanup takes it later. Traced, not
-            // logged: the setup's result is already decided, and a failing log write must not turn it into an error.
-            Trace.TraceWarning($"The setup work folder {_workFolder} is left for the temporary folder cleanup: {exception.Message}");
-        }
+        PrivateFolder.Remove(_workFolder);
     }
 
     private string? InstalledFolder()
@@ -196,27 +188,12 @@ internal sealed class SetupSession : IDisposable
             return null;
         }
 
-        string? executable = InstalledProduct.ComponentPath(Installed.ProductCode, Config.MainComponentId);
-        return executable is null ? null : Path.GetDirectoryName(executable);
+        return RecordedChoices.InstallFolder(InstalledProduct.ComponentPath(Installed.ProductCode, Config.MainComponentId), Config.MainExecutable);
     }
 
     private static string ProgramsFolder(InstallScope scope) => scope == InstallScope.PerUser
         ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs")
         : Environment.GetEnvironmentVariable("ProgramW6432") ?? Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
-
-    // The MSI records the choices in the installation's hive: HKCU per user, HKLM per machine (64-bit view, as its
-    // 64-bit components write them). An older per-machine installation recorded them under HKCU, for the account that
-    // ran the setup: read when HKLM holds none, so that its choices carry over.
-    private RegistryKey? OpenSettings(InstallScope scope)
-    {
-        if (scope == InstallScope.PerUser)
-        {
-            return Registry.CurrentUser.OpenSubKey(Config.SettingsKey);
-        }
-
-        using RegistryKey machine = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
-        return machine.OpenSubKey(Config.SettingsKey) ?? Registry.CurrentUser.OpenSubKey(Config.SettingsKey);
-    }
 
     // A former setup's entry lives under HKLM: removing it needs administrator rights, which only a per-machine run has.
     private void RemoveLegacyBundles()
@@ -242,8 +219,7 @@ internal sealed class SetupSession : IDisposable
         Message?.Invoke(message);
         if (!_insideMsi)
         {
-            // UTF-16, like the verbose log Windows Installer appends to this same file.
-            File.AppendAllText(LogPath, $"=== LyraEuropa.Installer.Setup {DateTime.Now:HH:mm:ss}: {message}{Environment.NewLine}", System.Text.Encoding.Unicode);
+            Log.Write(message);
         }
     }
 }

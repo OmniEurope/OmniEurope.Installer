@@ -130,6 +130,25 @@ public sealed class FixtureProduct : IDisposable
     }
 
     /// <summary>
+    /// Records an install folder under the settings of the current user, as an older per-machine installation did, or as
+    /// any program of that user can without administrator rights.
+    /// </summary>
+    public static void RecordUserInstallFolder(string folder)
+    {
+        using RegistryKey settings = Registry.CurrentUser.CreateSubKey(SettingsKey);
+        settings.SetValue("InstallFolder", folder);
+    }
+
+    /// <summary>Removes the settings of the fixture: the current user's, or the machine's (as before they were recorded there).</summary>
+    public static void RemoveSettings(bool perUser)
+    {
+        using RegistryKey root = perUser
+            ? RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Default)
+            : RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
+        root.DeleteSubKeyTree(SettingsKey, throwOnMissingSubKey: false);
+    }
+
+    /// <summary>
     /// An Installed apps entry as a former setup bundle leaves it: the fixture's legacy BundleUpgradeCode and
     /// a quiet uninstall command that, as the real one would, removes the entry itself.
     /// </summary>

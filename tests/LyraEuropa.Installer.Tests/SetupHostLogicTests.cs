@@ -242,12 +242,19 @@ public sealed class SetupHostLogicTests
     [Fact]
     public void The_elevated_run_is_per_machine_and_keeps_every_other_argument()
     {
-        List<string> arguments = SetupCommandLine.ForElevation(["/peruser", "/lang", "fr", "/log", @"C:\a b\s.log", "INSTALL_STARTUP="], "en");
+        List<string> arguments = SetupCommandLine.ForElevation(["/peruser", "/lang", "fr", "/log", @"s.log", "INSTALL_STARTUP="], "en", @"C:\a b\s.log");
 
         arguments.ShouldBe(["/log", @"C:\a b\s.log", "INSTALL_STARTUP=", "/permachine", "/lang", "en"]);
         SetupCommandLine elevated = SetupCommandLine.Parse(arguments);
         elevated.Scope.ShouldBe(InstallScope.PerMachine);
         elevated.Language.ShouldBe("en");
+    }
+
+    [Fact]
+    public void The_elevated_run_gets_no_log_argument_that_was_not_given()
+    {
+        SetupCommandLine.ForElevation(["/L", "relative.log"], null, @"C:\full.log").ShouldBe(["/L", @"C:\full.log", "/permachine"]);
+        SetupCommandLine.ForElevation(["/quiet"], null, @"C:\full.log").ShouldBe(["/quiet", "/permachine"]);
     }
 
     [WindowsFact]

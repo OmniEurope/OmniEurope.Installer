@@ -42,9 +42,10 @@ internal static class Program
             return InvalidParameter;
         }
 
+        SetupSession? session = null;
         try
         {
-            using SetupSession session = SetupSession.Open(Application.ExecutablePath, commandLine.LogPath);
+            session = SetupSession.Open(Application.ExecutablePath, commandLine.LogPath);
             if (commandLine.RenderPagesFolder is not null)
             {
                 Application.EnableVisualStyles();
@@ -62,7 +63,7 @@ internal static class Program
             // wizard's own choice included (see WizardForm). Declining the prompt cancels.
             if (session.Scope is InstallScope scope && SetupDecision.NeedsElevation(scope, Elevation.IsElevated()))
             {
-                return Elevation.Relaunch(SetupCommandLine.ForElevation(args, commandLine.Language)) ?? (int)MsiApi.UserExit;
+                return Elevation.Relaunch(SetupCommandLine.ForElevation(args, commandLine.Language, session.Log.FilePath)) ?? (int)MsiApi.UserExit;
             }
 
             if (commandLine.Quiet)
@@ -78,18 +79,27 @@ internal static class Program
         }
         catch (Exception exception) when (exception is InvalidDataException or IOException or UnauthorizedAccessException
                                               or ArgumentException or FormatException or NotSupportedException
-                                              or SecurityException or Win32Exception)
+                                              or SecurityException or Win32Exception or InvalidOperationException)
         {
             // A damaged setup file, a full disk, an unwritable log, a malformed registry value or path, a denied
-            // registry key or a failed Windows call: a Windows Installer failure code, and a message unless the
-            // caller asked for no window (a deployment script reads the code).
+            // registry key, a failed Windows call or a process that ends while it is examined: a Windows Installer
+            // failure code, the cause in the log, and a message unless the caller asked for no window (a deployment
+            // script reads the code).
+            SetupLog log = session?.Log
+                ?? new SetupLog(commandLine.LogPath ?? SetupLog.DefaultPath(Path.GetFileNameWithoutExtension(Application.ExecutablePath)));
+            string message = exception.Message + Environment.NewLine
+                + (log.WriteFailure(exception) ? $"Log: {log.FilePath}" : "No log could be written.");
             if (!commandLine.Quiet)
             {
-                MessageBox.Show(exception.Message, "Setup", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show(message, "Setup", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
 
-            Console.Error.WriteLine($"Setup failed: {exception.Message}");
-            return (int)MsiApi.InstallFailure;
+            Console.Error.WriteLine($"Setup failed: {message}");
+            return (int)MsiCommandLines.FailureCode(exception);
+        }
+        finally
+        {
+            session?.Dispose();
         }
     }
 

@@ -1,3 +1,4 @@
+using System;
 using System.Linq;
 
 namespace LyraEuropa.Installer.Setup;
@@ -14,6 +15,12 @@ internal static class MsiCommandLines
     public const uint Success = 0;
 
     public const uint SuccessRestartRequired = 3010;
+
+    /// <summary>ERROR_INSTALL_FAILURE.</summary>
+    public const uint InstallFailure = 1603;
+
+    /// <summary>ERROR_INSTALL_LOG_FAILURE: the log cannot be written, nothing was done.</summary>
+    public const uint LogFailure = 1622;
 
     private const string Reinstall = "REINSTALL=ALL REINSTALLMODE=amus";
 
@@ -39,6 +46,9 @@ internal static class MsiCommandLines
     public static string Uninstall() => NoAutomaticRestart;
 
     public static bool IsSuccess(uint result) => result == Success || result == SuccessRestartRequired;
+
+    /// <summary>The Windows Installer code that stands for a failure of the setup program itself.</summary>
+    public static uint FailureCode(Exception failure) => failure is LogUnavailableException ? LogFailure : InstallFailure;
 
     /// <summary>Done, but files in use are replaced only when the computer restarts.</summary>
     public static bool RestartRequired(uint result) => result == SuccessRestartRequired;

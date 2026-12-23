@@ -4,6 +4,27 @@ Notable changes to this project are documented here, following the Keep a Change
 
 ## [Unreleased]
 
+### Security
+
+- The elevated instance of the setup runs from a copy of the program alone in a sealed private folder: a configuration
+  file, a library or a resource folder planted next to the downloaded setup is no longer loaded with administrator
+  rights. A setup started directly with "Run as administrator" is not covered, see the README.
+- A first installation for all users no longer takes its folder from the settings of the current user, which can be
+  written without administrator rights. An older per-machine installation keeps its options, and its folder is read from
+  Windows Installer.
+
+### Changed
+
+- A log that cannot be written stops the setup with `1622` before anything is installed or removed.
+- A relative `/log` path is resolved before the setup runs again with administrator rights.
+
+### Fixed
+
+- A successful operation is no longer reported as failed (`1603`) when a log line cannot be written or the entry of a
+  former setup cannot be removed afterwards.
+- The cause of a failure of the setup program is written in the log, and the message shown gives the path of the log.
+- An error while asking for administrator rights is shown and logged as it is, no longer as declined rights.
+
 ## [1.0.1] - 2026-12-23
 
 ### Fixed
