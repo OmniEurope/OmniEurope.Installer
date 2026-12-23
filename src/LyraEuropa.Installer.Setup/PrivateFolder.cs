@@ -64,8 +64,9 @@ internal static class PrivateFolder
     /// <summary>
     /// Closes <paramref name="folder"/> and the files in it: the current user, although the owner, can from now on only
     /// read, run and delete them, not add a file, change one or give the right back; SYSTEM and Administrators keep full
-    /// control. Other programs of the same user run without administrator rights: they cannot add a file next to a
-    /// program about to run with them.
+    /// control. A program of the same user that opens the folder from then on cannot add a file next to the program about
+    /// to run with administrator rights. A handle opened before the seal keeps the rights it was granted: this does not
+    /// stop a program already running as that user that watched for the folder.
     /// </summary>
     public static void Seal(string folder)
     {

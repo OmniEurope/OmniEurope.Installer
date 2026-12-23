@@ -315,17 +315,16 @@ internal sealed class WizardForm : Form
 
     private void OnElevatedRunDone(Task<int?> task)
     {
-        Exception? failure = task.Exception?.GetBaseException();
-        if (failure is null && task.Result is int code)
+        (int? code, string problem) = ElevatedRun.Read(task, _session.Log, _text);
+        if (code is int elevatedExitCode)
         {
-            ExitCode = code;
+            ExitCode = elevatedExitCode;
             Close();
             return;
         }
 
-        string? logPath = failure is not null && _session.Log.WriteFailure(failure) ? _session.Log.FilePath : null;
         Show();
-        MessageBox.Show(this, _text.ElevationProblem(failure?.Message, logPath), Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        MessageBox.Show(this, problem, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
     }
 
     // The UAC shield on a button whose action asks for administrator rights.
