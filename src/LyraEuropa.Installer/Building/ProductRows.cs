@@ -33,7 +33,7 @@ internal sealed class ProductRows
     public ProductRows(ProductDefinition definition)
     {
         _definition = definition;
-        _recorded = new RecordedSettings(definition);
+        _recorded = new RecordedSettings(definition, UpgradeDetected);
         _iconName = "ProductIcon" + Path.GetExtension(definition.MainExecutable);
     }
 

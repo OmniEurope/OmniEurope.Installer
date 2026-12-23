@@ -44,12 +44,16 @@ internal sealed class RecordedSettings
     // RegLocator roots: 1 is HKCU, 2 is HKLM (it has no "hive of the installation", unlike the Registry table).
     private static readonly Hive[] Hives = [new("M", 2, "OeReadMachine", ForAllUsers), new("U", 1, "OeReadUser", $"NOT {ForAllUsers}")];
 
+    private readonly string _upgradeDetected;
     private readonly RegistryComponentDefinition? _component;
     private readonly bool _folder;
     private readonly List<Setting> _settings = [];
 
-    public RecordedSettings(ProductDefinition definition)
+    /// <param name="definition">The product, whose registry component of the setup's settings records the values.</param>
+    /// <param name="upgradeDetected">The property that holds the older version found on the machine.</param>
+    public RecordedSettings(ProductDefinition definition, string upgradeDetected)
     {
+        _upgradeDetected = upgradeDetected;
         SetupDefinition? setup = definition.Setup;
         _component = setup is null ? null : definition.RegistryComponents.FirstOrDefault(component => component.Root == RegistryRoot.Installation
             && string.Equals(component.Key.Trim('\\'), setup.SettingsKey.Trim('\\'), StringComparison.OrdinalIgnoreCase));
@@ -122,7 +126,7 @@ internal sealed class RecordedSettings
     {
         foreach (Hive hive in Hives)
         {
-            yield return (hive.Active, "1", $"({ProductRows.UpgradeDetected} OR Installed) AND {hive.Condition}");
+            yield return (hive.Active, "1", $"({_upgradeDetected} OR Installed) AND {hive.Condition}");
         }
 
         foreach (Hive hive in Hives)
@@ -132,7 +136,7 @@ internal sealed class RecordedSettings
                 // Before the folders are resolved. An installed product is repaired where it is, without this.
                 string folder = hive.Property(FolderSuffix);
                 yield return (DirectoryLayout.InstallFolder, $"[{folder}]",
-                    $"NOT {DirectoryLayout.InstallFolder} AND {ProductRows.UpgradeDetected} AND {hive.Active} AND {folder}");
+                    $"NOT {DirectoryLayout.InstallFolder} AND {_upgradeDetected} AND {hive.Active} AND {folder}");
             }
 
             for (int index = 0; index < _settings.Count; index++)

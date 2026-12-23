@@ -129,7 +129,7 @@ public sealed class RecordedSettingsTests : IDisposable
     [Fact]
     public void A_product_without_recorded_settings_searches_nothing_and_keeps_its_default_values()
     {
-        var settings = new RecordedSettings(MsiPackageBuilderTests.Definition());
+        var settings = new RecordedSettings(MsiPackageBuilderTests.Definition(), ProductRows.UpgradeDetected);
 
         settings.SearchProperties.ShouldBeEmpty();
         settings.InitialValue("INSTALL_STARTUP", "1").ShouldBe("1");
