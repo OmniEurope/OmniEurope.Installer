@@ -106,11 +106,11 @@ A local tool manifest is recommended, so that every machine builds with the same
 
 ```powershell
 dotnet new tool-manifest
-dotnet tool install LyraEuropa.Installer.Tool --version 1.0.0
+dotnet tool install LyraEuropa.Installer.Tool --version 1.0.1
 dotnet tool run lyra-installer
 ```
 
-A global install also works: `dotnet tool install --global LyraEuropa.Installer.Tool --version 1.0.0`.
+A global install also works: `dotnet tool install --global LyraEuropa.Installer.Tool --version 1.0.1`.
 
 ## Building a package
 

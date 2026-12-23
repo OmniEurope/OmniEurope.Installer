@@ -24,11 +24,16 @@ Notable changes to this project are documented here, following the Keep a Change
   former setup cannot be removed afterwards.
 - The cause of a failure of the setup program is written in the log, and the message shown gives the path of the log.
 - An error while asking for administrator rights is shown and logged as it is, no longer as declined rights.
+
+## [1.0.1] - 2026-12-23
+
+### Fixed
+
 - An update that fails or is cancelled no longer leaves the machine without the product: the former version is removed
   inside the transaction of the new one (`RemoveExistingProducts` right after `InstallInitialize`, no longer before
   it), so Windows Installer rolls back to it.
-- `lyra-installer setup` refuses a license that is empty or not RTF, and an MSI that does not install the main
-  executable of the definition.
+- `lyra-installer setup` (and `SetupPackageBuilder.Build` in the library, with `InvalidDataException`) refuses a
+  license that is empty or not RTF, and an MSI that does not install the main executable of the definition.
 
 ## [1.0.0]
 
