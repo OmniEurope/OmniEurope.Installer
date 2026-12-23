@@ -93,6 +93,12 @@ internal sealed class WizardText
         ? ElevationDeclined
         : Pick("L’installation n’a pas pu démarrer avec des droits administrateur : ", "The setup could not start with administrator rights: ") + cause + LogLine(logPath);
 
+    /// <summary>Why nothing is installed in the chosen folder: it already holds <paramref name="path"/>.</summary>
+    public string FileInTheWay(string path) => Pick(
+        "Ce dossier contient déjà un fichier que l’installation remplacerait :\n{0}\n\nRien n’a été modifié. Choisissez un autre dossier, ou déplacez ce fichier.",
+        "This folder already holds a file that the installation would replace:\n{0}\n\nNothing was changed. Choose another folder, or move this file.")
+        .Replace("{0}", path);
+
     private string LogLine(string? logPath) => "\n" + (logPath is null
         ? Pick("Aucun journal n’a pu être écrit.", "No log could be written.")
         : Pick("Le détail est dans le journal :", "The log has the details:") + "\n" + logPath);

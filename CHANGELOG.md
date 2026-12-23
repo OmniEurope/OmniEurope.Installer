@@ -31,6 +31,11 @@ Notable changes to this project are documented here, following the Keep a Change
 
 ### Fixed
 
+- An installation into a folder that already holds a file with the name of a product file is refused before anything is
+  changed (`1603` with `/quiet`): that file was replaced, then deleted by the uninstall. "Browse" proposes a sub-folder named
+  after the product when the picked folder is not empty.
+- A folder given on the command line (`INSTALLFOLDER=...`) is shown by the wizard, and the one chosen there is used: the
+  command line silently won.
 - A successful operation is no longer reported as failed (`1603`) when a log line cannot be written or the entry of a
   former setup cannot be removed afterwards.
 - The cause of a failure of the setup program is written in the log, and the message shown gives the path of the log.

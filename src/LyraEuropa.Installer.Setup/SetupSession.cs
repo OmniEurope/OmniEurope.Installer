@@ -116,16 +116,27 @@ internal sealed class SetupSession : IDisposable
         static Func<string, string?>? Reader(RegistryKey? key) => key is null ? null : name => key.GetValue(name) as string;
     }
 
+    /// <summary>The user's file that installing with these choices would replace, or null (see <see cref="TargetFolder"/>).</summary>
+    public string? FileInTheWay(SetupAction action, InstallChoices choices, IDictionary<string, string> overrides) => action == SetupAction.Install
+        ? TargetFolder.FileInTheWay(choices.TargetFolder(overrides), Config.Files, Installed is not null, InstalledFolder())
+        : null;
+
     /// <summary>
     /// Runs <paramref name="action"/>; returns the Windows Installer result (0 or 3010 on success, see
     /// <see cref="MsiCommandLines"/>), or 1602 when the user stopped before anything was changed.
     /// </summary>
     /// <exception cref="LogUnavailableException">The log cannot be written: nothing was changed.</exception>
+    /// <exception cref="FileInTheWayException">The install folder holds a file of the user under the name of a product file: nothing was changed.</exception>
     public uint Run(SetupAction action, InstallChoices choices, IDictionary<string, string> overrides)
     {
         InstallScope scope = Scope ?? throw new InvalidOperationException("The installation context is not chosen.");
         // Before anything is touched: a log that cannot be written must not be found out once the product is installed.
         Log.Open($"{action} {Config.ProductName} {Config.ProductVersion} ({scope})");
+        if (FileInTheWay(action, choices, overrides) is string file)
+        {
+            throw new FileInTheWayException(file);
+        }
+
         if (action != SetupAction.Uninstall)
         {
             // The package Windows Installer is about to read is still the one the setup carries; checked before the

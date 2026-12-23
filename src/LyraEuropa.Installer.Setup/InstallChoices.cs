@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Text;
 
 namespace LyraEuropa.Installer.Setup;
@@ -16,6 +17,9 @@ internal sealed class InstallChoices
     // Value names the product's MSI writes under SetupConfig.SettingsKey (its "InstallerSettings" registry component).
     public const string LanguageSetting = "Language";
     public const string InstallFolderSetting = "InstallFolder";
+
+    /// <summary>The public property that holds the install folder.</summary>
+    public const string InstallFolderProperty = "INSTALLFOLDER";
 
     public InstallChoices(string installFolder, string language)
     {
@@ -98,13 +102,17 @@ internal sealed class InstallChoices
         }
     }
 
+    /// <summary>The folder the product goes to: the one of <paramref name="overrides"/> (command line) when it names one.</summary>
+    public string TargetFolder(IDictionary<string, string> overrides) =>
+        overrides.TryGetValue(InstallFolderProperty, out string? folder) && !string.IsNullOrWhiteSpace(folder) ? folder : InstallFolder;
+
     /// <summary>The property assignments passed to MsiInstallProduct, with <paramref name="overrides"/> last.</summary>
     public string ToCommandLine(SetupConfig config, IDictionary<string, string> overrides)
     {
         var properties = new List<KeyValuePair<string, string>>
         {
             // No trailing backslash: Windows Installer adds it, and \" could read as an escaped quote.
-            new("INSTALLFOLDER", InstallFolder.TrimEnd('\\')),
+            new(InstallFolderProperty, TargetFolder(overrides).TrimEnd('\\')),
         };
         if (config.LanguageProperty.Length > 0)
         {
@@ -116,7 +124,7 @@ internal sealed class InstallChoices
             properties.Add(new(option.Key, option.Value ? "1" : string.Empty));
         }
 
-        properties.AddRange(overrides);
+        properties.AddRange(overrides.Where(property => property.Key != InstallFolderProperty));
         var commandLine = new StringBuilder();
         foreach (KeyValuePair<string, string> property in properties)
         {

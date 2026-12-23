@@ -149,7 +149,7 @@ Exit codes are those of Windows Installer:
 | `0` | Success |
 | `3010` | Success; some files in use are replaced at the next restart. The setup never restarts the computer itself. |
 | `1602` | Cancelled, including a declined administrator prompt |
-| `1603` | Failure, including a damaged setup file |
+| `1603` | Failure, including a damaged setup file or a file of yours that the installation would replace |
 | `1605` | Uninstall requested but the product is not installed |
 | `1622` | The log cannot be written; nothing was installed or removed |
 | `1638` | A newer version is already installed |
@@ -165,6 +165,13 @@ close, as a click on its close button does, and waits 5 seconds. When it is stil
 
 An instance it cannot identify, or one started from another folder, is left running and reported in the log
 (`left running`).
+
+The setup never replaces a file of yours. When the install folder already holds a file with the name of a product file, and
+the product is not installed there, nothing is installed: the wizard names the file and lets you choose another folder,
+`/quiet` ends with `1603` and names it in the log. Your other files stay, during the uninstall too. A folder picked
+with "Browse" that is not empty gets a sub-folder named after the product. In the folder of the installed product, an update
+or a repair replaces every file it brings, one of yours with the same name included. The MSI used alone does not make this
+check.
 
 An update removes the former version and installs the new one in a single Windows Installer transaction: when it fails
 or is cancelled, Windows Installer rolls back to the former version. This needs rollback to be enabled (a machine policy,

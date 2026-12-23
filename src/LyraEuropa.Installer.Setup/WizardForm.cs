@@ -48,6 +48,9 @@ internal sealed class WizardForm : Form
         // Asked only for a first installation whose context the command line left open; "for me only" is preselected.
         _askScope = session.Scope is null;
         _choices = session.InitialChoices(session.Scope ?? InstallScope.PerUser);
+        // A folder given on the command line is where the wizard starts: from there, the folder shown is the one used.
+        _choices.InstallFolder = _choices.TargetFolder(commandLine.Properties);
+        commandLine.Properties.Remove(InstallChoices.InstallFolderProperty);
 
         // Every position and size below is written for 96 dpi: without this reference, only the texts would grow on a
         // display set to 150 % or 200 %, and they would be cut.
@@ -380,6 +383,12 @@ internal sealed class WizardForm : Form
 
     private void Begin(SetupAction action)
     {
+        if (_session.FileInTheWay(action, _choices, _commandLine.Properties) is string file)
+        {
+            MessageBox.Show(this, _text.FileInTheWay(file), Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
+
         _action = action;
         _startPage = _page;
         _pages.ProgressHeader.Text = action switch
@@ -480,7 +489,7 @@ internal sealed class WizardForm : Form
         using var dialog = new FolderBrowserDialog { SelectedPath = _pages.FolderBox.Text, ShowNewFolderButton = true };
         if (dialog.ShowDialog(this) == DialogResult.OK)
         {
-            _pages.FolderBox.Text = dialog.SelectedPath;
+            _pages.FolderBox.Text = TargetFolder.ForPicked(dialog.SelectedPath, _session.Config.InstallDirectory.Last());
         }
     }
 

@@ -332,6 +332,40 @@ public sealed class SetupScenarioTests : IClassFixture<FixtureProduct>, IDisposa
     }
 
     [IntegrationFact]
+    public void A_file_of_the_user_is_never_replaced_and_the_others_survive_the_uninstall()
+    {
+        string folder = Path.Combine(Path.GetTempPath(), $"oe-fixture-documents-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(folder);
+        string sameName = Path.Combine(folder, FixtureProduct.DataFile);
+        string other = Path.Combine(folder, "letter.txt");
+        File.WriteAllText(sameName, "mine");
+        File.WriteAllText(other, "mine too");
+        try
+        {
+            (int refused, string log) = _fixture.Run(_fixture.SetupV1, $"INSTALLFOLDER={folder}");
+
+            refused.ShouldBe(InstallFailure, Tail(log));
+            log.ShouldContain(sameName);
+            File.ReadAllText(sameName).ShouldBe("mine");
+            FixtureProduct.Entries().ShouldBeEmpty();
+
+            File.Delete(sameName);
+            _fixture.Run(_fixture.SetupV1, $"INSTALLFOLDER={folder}").ExitCode.ShouldBe(Success);
+            _fixture.Run(_fixture.SetupV2).ExitCode.ShouldBe(Success);
+            File.ReadAllText(sameName).ShouldBe("version 2.0.0", "an update replaces its own files");
+            _fixture.Run(_fixture.SetupV2, "/uninstall").ExitCode.ShouldBe(Success);
+
+            Directory.GetFileSystemEntries(folder).ShouldBe([other]);
+            File.ReadAllText(other).ShouldBe("mine too");
+        }
+        finally
+        {
+            UninstallAndRemoveFolder();
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [IntegrationFact]
     public void An_update_of_an_older_install_for_all_users_stays_in_the_folder_windows_installer_knows()
     {
         string root = Path.Combine(Path.GetTempPath(), $"oe-fixture-older-{Guid.NewGuid():N}");
