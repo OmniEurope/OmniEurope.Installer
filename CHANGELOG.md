@@ -4,6 +4,8 @@ Notable changes to this project are documented here, following the Keep a Change
 
 ## [Unreleased]
 
+## [1.0.2] - 2026-12-23
+
 ### Security
 
 - The elevated instance of the setup runs from a copy of the program alone in a new private folder: a configuration
