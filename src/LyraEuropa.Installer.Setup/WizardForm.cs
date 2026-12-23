@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -47,7 +48,11 @@ internal sealed class WizardForm : Form
         _askScope = session.Scope is null;
         _choices = session.InitialChoices(session.Scope ?? InstallScope.PerUser);
 
+        // Every position and size below is written for 96 dpi: without this reference, only the texts would grow on a
+        // display set to 150 % or 200 %, and they would be cut.
+        SuspendLayout();
         AutoScaleMode = AutoScaleMode.Dpi;
+        AutoScaleDimensions = DesignDimensions(commandLine.RenderDpi);
         ClientSize = new Size(500, 380);
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
@@ -64,6 +69,7 @@ internal sealed class WizardForm : Form
         _back = AddButton(ClientSize.Width - 320, OnBack);
 
         _pages = new WizardPages(content, session.Config, session.LicensePath);
+        ResumeLayout(performLayout: true);
         _animator = new ProgressAnimator(RenderProgress, () => ShowPage(WizardPage.Complete));
         WireControls();
         LoadChoices();
@@ -76,12 +82,21 @@ internal sealed class WizardForm : Form
     /// <summary>Exit code of the setup program: the Windows Installer result, 1602 when cancelled.</summary>
     public int ExitCode { get; private set; } = (int)MsiApi.UserExit;
 
-    /// <summary>Writes every page, in French and in English, to PNG files (layout check without clicking).</summary>
+    /// <summary>
+    /// Writes every page, in French and in English, to PNG files, and what <see cref="LayoutCheck"/> finds on them to
+    /// <c>layout.txt</c> (empty when every page is sound). With <c>/render-dpi</c>, as on a display of that density.
+    /// </summary>
     public static void RenderPages(SetupSession session, SetupCommandLine commandLine, string folder)
     {
         Directory.CreateDirectory(folder);
         using var form = new WizardForm(session, commandLine, Array.Empty<string>()) { StartPosition = FormStartPosition.Manual, Location = new Point(-10000, -10000) };
+        if (commandLine.RenderDpi is int dpi)
+        {
+            ScaleFonts(form, dpi / form.CurrentAutoScaleDimensions.Width);
+        }
+
         form.Show();
+        var problems = new List<string>();
         foreach (bool french in new[] { true, false })
         {
             form._pages.LanguageBox.SelectedIndex = french ? 0 : 1;
@@ -101,12 +116,36 @@ internal sealed class WizardForm : Form
             {
                 using var bitmap = new Bitmap(form.Width, form.Height);
                 form.DrawToBitmap(bitmap, new Rectangle(0, 0, form.Width, form.Height));
-                bitmap.Save(Path.Combine(folder, $"{(french ? "fr" : "en")}-{name}.png"), ImageFormat.Png);
+                string page = $"{(french ? "fr" : "en")}-{name}";
+                bitmap.Save(Path.Combine(folder, page + ".png"), ImageFormat.Png);
+                problems.AddRange(LayoutCheck.Problems(form).Select(problem => $"{page}: {problem}"));
             }
         }
 
+        File.WriteAllLines(Path.Combine(folder, "layout.txt"), problems);
+
         form._busy = false;
         form.Close();
+    }
+
+    // The density the layout is written for. To render for another display, the same scaling runs from a reference that
+    // gives its ratio on this one.
+    private SizeF DesignDimensions(int? renderDpi)
+    {
+        const float design = 96f;
+        float reference = renderDpi is int dpi ? design * CurrentAutoScaleDimensions.Width / dpi : design;
+        return new SizeF(reference, reference);
+    }
+
+    // On a real display of that density Windows itself draws the point sizes larger.
+    private static void ScaleFonts(Control control, float ratio)
+    {
+        foreach (Control child in control.Controls)
+        {
+            ScaleFonts(child, ratio);
+        }
+
+        control.Font = new Font(control.Font.FontFamily, control.Font.Size * ratio, control.Font.Style);
     }
 
     protected override void OnFormClosing(FormClosingEventArgs e)
@@ -400,7 +439,8 @@ internal sealed class WizardForm : Form
         _pages.CompleteHeader.Text = header;
         _pages.CompleteInfo.Text = info;
         // Without the launch box, its room goes to the text: a failure gives the path of the log on several lines.
-        _pages.CompleteInfo.Height = launch ? 40 : 96;
+        // Measured between the controls themselves, which follow the density of the display.
+        _pages.CompleteInfo.Height = (launch ? _pages.LaunchBox.Top : _pages.LogLink.Top) - _pages.CompleteInfo.Top;
         _pages.LaunchBox.Visible = launch;
         _pages.LaunchBox.Checked = launch;
     }

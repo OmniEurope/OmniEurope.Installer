@@ -219,7 +219,9 @@ packages, checks their content and runs each variant of the packed tool. Publica
 The unit job collects coverage of the library (`src/LyraEuropa.Installer`) and enforces 95% line coverage, 85% branch
 coverage and a maximum CRAP score of 30 without exceptions. The setup host and the tool run as separate processes in
 the tests and are not part of that measure; the host logic without WinForms is unit tested through linked source
-files. Both jobs reject missing, empty or unsuccessful TRX results.
+files. The tests also have the real setup draw every page of the wizard at 100, 150 and 200 %
+(`/render-pages <folder> /render-dpi <n>`, which installs nothing) and fail on a text that is cut or covered.
+Both jobs reject missing, empty or unsuccessful TRX results.
 
 A second job runs `tests/LyraEuropa.Installer.IntegrationTests`: the setup executable is run for real, quietly, on a
 throwaway fixture product (install, then uninstall leaving no file, folder, shortcut, entry or setting; update to a

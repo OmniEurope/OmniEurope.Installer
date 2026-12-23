@@ -7,10 +7,11 @@ namespace LyraEuropa.Installer.Setup;
 
 /// <summary>
 /// Command line of the setup program:
-/// <c>[/quiet] [/uninstall] [/peruser | /permachine] [/lang fr|en] [/log path] [/render-pages folder] [PROPERTY=value ...]</c>.
+/// <c>[/quiet] [/uninstall] [/peruser | /permachine] [/lang fr|en] [/log path] [/render-pages folder [/render-dpi n]] [PROPERTY=value ...]</c>.
 /// /quiet installs (or uninstalls) without any window; /peruser and /permachine choose who a first installation is
 /// for; /lang preselects the wizard language; PROPERTY=value overrides a wizard choice.
-/// /render-pages writes every wizard page to a PNG in the folder and exits (layout check).
+/// /render-pages writes every wizard page to a PNG in the folder and exits (layout check), as a display of /render-dpi
+/// dots per inch would show it (96 is 100 %).
 /// </summary>
 internal sealed class SetupCommandLine
 {
@@ -37,6 +38,9 @@ internal sealed class SetupCommandLine
     public string? LogPath { get; private set; }
 
     public string? RenderPagesFolder { get; private set; }
+
+    /// <summary>The display density to render the pages for; null for the one of this computer.</summary>
+    public int? RenderDpi { get; private set; }
 
     public IDictionary<string, string> Properties { get; } = new Dictionary<string, string>(StringComparer.Ordinal);
 
@@ -72,6 +76,9 @@ internal sealed class SetupCommandLine
                     break;
                 case "/render-pages":
                     result.RenderPagesFolder = ValueAfter(arguments, ref index, argument);
+                    break;
+                case "/render-dpi":
+                    result.RenderDpi = DensityAfter(arguments, ref index, argument);
                     break;
                 default:
                     AddProperty(result, argument);
@@ -154,6 +161,11 @@ internal sealed class SetupCommandLine
         string language = ValueAfter(arguments, ref index, option).ToLowerInvariant();
         return language is "fr" or "en" ? language : throw new ArgumentException($"{option} expects fr or en.");
     }
+
+    private static int DensityAfter(IReadOnlyList<string> arguments, ref int index, string option) =>
+        int.TryParse(ValueAfter(arguments, ref index, option), out int dpi) && dpi is >= 96 and <= 480
+            ? dpi
+            : throw new ArgumentException($"{option} expects a number from 96 to 480.");
 
     private static string ValueAfter(IReadOnlyList<string> arguments, ref int index, string option)
     {
