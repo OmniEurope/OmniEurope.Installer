@@ -1,4 +1,5 @@
 using LyraEuropa.Installer.Building;
+using LyraEuropa.Installer.Database;
 using LyraEuropa.Installer.Msi;
 using LyraEuropa.Installer.Product;
 using Shouldly;
@@ -49,6 +50,20 @@ public sealed class MsiPackageBuilderTests : IDisposable
             .OrderBy(row => row[3]).ToList();
         upgrade[0].ShouldBe(["1.2.3", null, "2", "OE_DOWNGRADE_DETECTED"], ignoreOrder: false);
         upgrade[1].ShouldBe([null, "1.2.3", "513", "OE_UPGRADE_DETECTED"], ignoreOrder: false);
+    }
+
+    [Fact]
+    public void The_former_version_is_removed_inside_the_transaction_so_that_a_failed_upgrade_restores_it()
+    {
+        MsiBuildResult result = Build("1.2.3");
+
+        using FileStream file = File.OpenRead(result.OutputPath);
+        List<string> actions = [.. ManagedMsiReader.Open(file, result.OutputPath).Select("InstallExecuteSequence", "Action", "Sequence")
+            .OrderBy(row => int.Parse(row[1]!, System.Globalization.CultureInfo.InvariantCulture)).Select(row => row[0]!)];
+
+        // Right after InstallInitialize, before any action that generates execution script: a position Windows Installer allows.
+        actions[actions.IndexOf("InstallInitialize") + 1].ShouldBe("RemoveExistingProducts");
+        actions.IndexOf("InstallFinalize").ShouldBeGreaterThan(actions.IndexOf("RemoveExistingProducts"));
     }
 
     [WindowsFact]

@@ -4,15 +4,22 @@ namespace LyraEuropa.Installer.Building;
 
 /// <summary>
 /// The standard action sequences, limited to the actions whose tables this package writes. Sequence
-/// numbers are the ones documented by Windows Installer for each standard action.
+/// numbers are the ones documented by Windows Installer for each standard action, RemoveExistingProducts excepted.
 /// </summary>
+/// <remarks>
+/// RemoveExistingProducts runs right after InstallInitialize, one of the positions Windows Installer allows (after
+/// InstallInitialize and before any action that generates execution script). The former version is removed inside the
+/// transaction of the new one: when the installation fails or is cancelled, the rollback restores it. Before
+/// InstallInitialize, the removal would be final and a failed upgrade would leave no version at all. The former version
+/// is still removed entirely before any new file is copied.
+/// </remarks>
 internal static class StandardSequences
 {
     private static readonly (string Action, int Sequence)[] InstallExecute =
     [
         ("FindRelatedProducts", 25), ("LaunchConditions", 100), ("ValidateProductID", 700),
         ("CostInitialize", 800), ("FileCost", 900), ("CostFinalize", 1000), ("MigrateFeatureStates", 1200),
-        ("InstallValidate", 1400), ("RemoveExistingProducts", 1401), ("InstallInitialize", 1500),
+        ("InstallValidate", 1400), ("InstallInitialize", 1500), ("RemoveExistingProducts", 1501),
         ("ProcessComponents", 1600), ("UnpublishFeatures", 1800), ("RemoveRegistryValues", 2600),
         ("RemoveShortcuts", 3200), ("RemoveFiles", 3500), ("InstallFiles", 4000), ("CreateShortcuts", 4500),
         ("WriteRegistryValues", 5000), ("RegisterUser", 6000), ("RegisterProduct", 6100),

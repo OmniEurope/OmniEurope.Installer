@@ -13,6 +13,7 @@ public sealed class SetupScenarioTests : IClassFixture<FixtureProduct>, IDisposa
 {
     private const int Success = 0;
     private const int SuccessRestartRequired = 3010;
+    private const int InstallFailure = 1603;
     private const int AnotherVersionInstalled = 1638;
 
     private readonly FixtureProduct _fixture;
@@ -72,6 +73,59 @@ public sealed class SetupScenarioTests : IClassFixture<FixtureProduct>, IDisposa
     }
 
     [IntegrationFact]
+    public void Running_the_same_setup_again_repairs_the_installation()
+    {
+        _fixture.Run(_fixture.SetupV1).ExitCode.ShouldBe(Success);
+        string productCode = FixtureProduct.Entries().ShouldHaveSingleItem().ProductCode;
+        string executable = Path.Combine(FixtureProduct.InstallFolder, FixtureProduct.MainExecutable);
+        string data = Path.Combine(FixtureProduct.InstallFolder, FixtureProduct.DataFile);
+        File.Delete(executable);
+        File.Delete(FixtureProduct.StartMenuShortcut);
+        File.WriteAllText(data, "damaged");
+
+        // The second run extracts its MSI into a new folder; the one the first run installed from no longer exists.
+        (int exitCode, string log) = _fixture.Run(_fixture.SetupV1);
+
+        exitCode.ShouldBe(Success, Tail(log));
+        var entry = FixtureProduct.Entries().ShouldHaveSingleItem();
+        entry.ProductCode.ShouldBe(productCode);
+        entry.Version.ShouldBe("1.0.0");
+        File.Exists(executable).ShouldBeTrue();
+        File.Exists(FixtureProduct.StartMenuShortcut).ShouldBeTrue();
+        File.ReadAllText(data).ShouldBe("version 1.0.0");
+    }
+
+    [IntegrationFact]
+    public void A_failed_update_keeps_the_installed_version()
+    {
+        _fixture.Run(_fixture.SetupV1).ExitCode.ShouldBe(Success);
+        string productCode = FixtureProduct.Entries().ShouldHaveSingleItem().ProductCode;
+        string? recordedFolder = FixtureProduct.RecordedInstallFolder();
+        recordedFolder.ShouldNotBeNullOrEmpty();
+        // Version 3.0.0 installs a file of this name: a folder in its place stops the copy, administrator or not.
+        Directory.CreateDirectory(Path.Combine(FixtureProduct.InstallFolder, FixtureProduct.AddedFile));
+        try
+        {
+            (int exitCode, string log) = _fixture.Run(_fixture.SetupV3);
+
+            exitCode.ShouldBe(InstallFailure, Tail(log));
+            // The failure came after the removal of the former version: without a rollback, no version would be left.
+            log.ShouldContain("RemoveExistingProducts. Return value 1");
+            var entry = FixtureProduct.Entries().ShouldHaveSingleItem();
+            entry.ProductCode.ShouldBe(productCode);
+            entry.Version.ShouldBe("1.0.0");
+            File.ReadAllText(Path.Combine(FixtureProduct.InstallFolder, FixtureProduct.DataFile)).ShouldBe("version 1.0.0");
+            File.Exists(Path.Combine(FixtureProduct.InstallFolder, FixtureProduct.MainExecutable)).ShouldBeTrue();
+            File.Exists(FixtureProduct.StartMenuShortcut).ShouldBeTrue();
+            FixtureProduct.RecordedInstallFolder().ShouldBe(recordedFolder);
+        }
+        finally
+        {
+            UninstallAndRemoveFolder();
+        }
+    }
+
+    [IntegrationFact]
     public void The_running_application_is_closed_before_its_files_are_replaced()
     {
         _fixture.Run(_fixture.SetupV1).ExitCode.ShouldBe(Success);
@@ -124,22 +178,22 @@ public sealed class SetupScenarioTests : IClassFixture<FixtureProduct>, IDisposa
             WaitForFile(held, holding);
             (int exitCode, string log) = _fixture.Run(_fixture.SetupV2);
 
-            exitCode.ShouldBe(SuccessRestartRequired, log.Length > 4000 ? log[^4000..] : log);
+            exitCode.ShouldBe(SuccessRestartRequired, Tail(log));
             FixtureProduct.Entries().ShouldHaveSingleItem().Version.ShouldBe("2.0.0");
         }
         finally
         {
             Stop(holding);
             File.Delete(held);
-            RemoveRestartLeftovers();
+            UninstallAndRemoveFolder();
         }
     }
 
     /// <summary>
-    /// The update above leaves files that Windows Installer replaces or deletes only at the next restart, and CI never
-    /// restarts: uninstall, then remove what the restart would have removed, so the next scenario starts clean.
+    /// Uninstalls, then removes what the uninstall leaves: files that Windows Installer replaces or deletes only at the
+    /// next restart (CI never restarts), or a folder the scenario itself put there. The next scenario starts clean.
     /// </summary>
-    private void RemoveRestartLeftovers()
+    private void UninstallAndRemoveFolder()
     {
         if (FixtureProduct.Entries().Count > 0)
         {
@@ -239,6 +293,8 @@ public sealed class SetupScenarioTests : IClassFixture<FixtureProduct>, IDisposa
             File.Delete(log);
         }
     }
+
+    private static string Tail(string log) => log.Length > 4000 ? log[^4000..] : log;
 
     // A PowerShell single-quoted literal: a quote inside the path is doubled.
     private static string Quoted(string path) => $"'{path.Replace("'", "''")}'";

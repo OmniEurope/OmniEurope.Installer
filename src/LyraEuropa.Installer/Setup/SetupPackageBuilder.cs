@@ -8,7 +8,10 @@ namespace LyraEuropa.Installer.Setup;
 public static class SetupPackageBuilder
 {
     /// <summary>Writes the setup executable described by <paramref name="request"/>.</summary>
-    /// <exception cref="InvalidDataException">The definition is invalid or has no setup section, or the host does not read the current setup format.</exception>
+    /// <exception cref="InvalidDataException">
+    /// The definition is invalid or has no setup section, the MSI is not the one of the definition or does not install its
+    /// main executable, the license is not RTF, or the host does not read the current setup format.
+    /// </exception>
     public static void Build(ProductDefinition definition, SetupBuildRequest request)
     {
         ProductDefinitionValidator.Validate(definition, nameof(definition));
@@ -16,6 +19,7 @@ public static class SetupPackageBuilder
             ?? throw new InvalidDataException($"The definition of {definition.Name} has no 'setup' section.");
         SetupConfig config = CreateConfig(definition, setup, request.MsiPath);
         EnsureHostReadsCurrentFormat(request.HostExecutable);
+        EnsureLicenseIsRtf(request.LicensePath);
 
         string outputPath = Path.GetFullPath(request.OutputPath);
         Directory.CreateDirectory(Path.GetDirectoryName(outputPath)!);
@@ -47,6 +51,25 @@ public static class SetupPackageBuilder
         {
             throw new InvalidDataException(
                 $"{hostExecutable} is not a setup host that reads the setup format {SetupPayload.FormatMagic}; use the LyraEuropa.Installer.Setup.exe of this version.");
+        }
+    }
+
+    // The wizard's text box refuses a file that does not start with this exact header: the setup would stop on the end
+    // user's machine, and an empty license would silently drop the license page.
+    private static void EnsureLicenseIsRtf(string? licensePath)
+    {
+        if (licensePath is null)
+        {
+            return;
+        }
+
+        ReadOnlySpan<byte> header = @"{\rtf"u8;
+        Span<byte> start = stackalloc byte[header.Length];
+        using FileStream license = File.OpenRead(licensePath);
+        int read = license.ReadAtLeast(start, start.Length, throwOnEndOfStream: false);
+        if (!start[..read].SequenceEqual(header))
+        {
+            throw new InvalidDataException($"{licensePath} is empty or is not an RTF document: the license must start with {{\\rtf.");
         }
     }
 
@@ -83,17 +106,17 @@ public static class SetupPackageBuilder
             })],
             LegacyBundleUpgradeCodes = [.. setup.LegacyBundleUpgradeCodes.Select(MsiNames.Format)],
             LicenseNoticeFr = setup.LicenseNoticeFr ?? string.Empty,
-            MainComponentId = MainComponentId(msi, definition.MainExecutable),
+            MainComponentId = MainComponentId(msi, msiPath, definition.MainExecutable),
         };
     }
 
-    private static string MainComponentId(ManagedMsiReader msi, string mainExecutable)
+    // The setup finds, closes and starts the installed product through this component.
+    private static string MainComponentId(ManagedMsiReader msi, string msiPath, string mainExecutable)
     {
         string fileId = MsiNames.Identifier('f', mainExecutable.Replace('/', '\\'));
-        string? component = msi.Select("File", "File", "Component_").SingleOrDefault(row => row[0] == fileId)?[1];
-        return component is null
-            ? string.Empty
-            : msi.Select("Component", "Component", "ComponentId").Single(row => row[0] == component)[1] ?? string.Empty;
+        string component = msi.Select("File", "File", "Component_").SingleOrDefault(row => row[0] == fileId)?[1]
+            ?? throw new InvalidDataException($"{msiPath} does not install the main executable '{mainExecutable}' of the definition.");
+        return msi.Select("Component", "Component", "ComponentId").Single(row => row[0] == component)[1] ?? string.Empty;
     }
 
     private static string? ReadProperty(ManagedMsiReader msi, string name) =>

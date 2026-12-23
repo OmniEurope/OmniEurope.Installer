@@ -13,7 +13,7 @@ namespace LyraEuropa.Installer.IntegrationTests;
 
 /// <summary>
 /// A throwaway product with its own UpgradeCode, folder, Start menu entry and settings key,
-/// built in versions 1.0.0 and 2.0.0 as real setup executables. The scenarios install it machine-wide
+/// built in versions 1.0.0, 2.0.0 and 3.0.0 as real setup executables. The scenarios install it machine-wide
 /// or for the current user, so they run only elevated and on request (CI, or a disposable machine): without the
 /// opt-in they are skipped (<see cref="IntegrationFactAttribute"/>), opted in without administrator rights they fail.
 /// </summary>
@@ -22,6 +22,7 @@ public sealed class FixtureProduct : IDisposable
     public const string Name = "LyraEuropa Installer Fixture";
     public const string MainExecutable = "FixtureApp.exe";
     public const string DataFile = "data.txt";
+    public const string AddedFile = "added.txt";
     public const string SettingsKey = @"Software\LyraEuropa\InstallerFixture\Installer";
     public const string OptInVariable = IsolatedMachine.OptInVariable;
 
@@ -42,7 +43,7 @@ public sealed class FixtureProduct : IDisposable
         {
             // xunit builds the class fixture even when every scenario is skipped (see IntegrationFactAttribute):
             // an inert fixture, which no scenario can reach, keeps those runs reported as skipped, not failed.
-            HostExecutable = SetupV1 = SetupV2 = MsiV1 = string.Empty;
+            HostExecutable = SetupV1 = SetupV2 = SetupV3 = MsiV1 = string.Empty;
             _inert = true;
             return;
         }
@@ -63,6 +64,7 @@ public sealed class FixtureProduct : IDisposable
         RemoveLeftovers();
         (MsiV1, SetupV1) = BuildSetup("1.0.0");
         (_, SetupV2) = BuildSetup("2.0.0");
+        (_, SetupV3) = BuildSetup("3.0.0", AddedFile);
     }
 
     public string HostExecutable { get; }
@@ -70,6 +72,12 @@ public sealed class FixtureProduct : IDisposable
     public string SetupV1 { get; }
 
     public string SetupV2 { get; }
+
+    /// <summary>
+    /// Version 3.0.0, which adds <see cref="AddedFile"/>: a folder of that name in the install folder makes its
+    /// installation fail (Windows Installer error 1301) once the former version is already removed.
+    /// </summary>
+    public string SetupV3 { get; }
 
     /// <summary>The MSI of version 1.0.0 alone, as a Group Policy assignment deploys it.</summary>
     public string MsiV1 { get; }
@@ -173,13 +181,16 @@ public sealed class FixtureProduct : IDisposable
     [DllImport("msi.dll", CharSet = CharSet.Unicode, EntryPoint = "MsiGetProductInfoExW")]
     private static extern uint MsiGetProductInfoEx(string productCode, string? userSid, int context, string property, StringBuilder? value, ref uint length);
 
-    private (string Msi, string Setup) BuildSetup(string version)
+    private (string Msi, string Setup) BuildSetup(string version, params string[] addedFiles)
     {
         // The application is a renamed copy of cmd.exe: it can run, hold its own image and be closed.
         string source = _temp.Combine($"publish-{version}");
         Directory.CreateDirectory(source);
         File.Copy(FixtureAppSource, Path.Combine(source, MainExecutable));
-        File.WriteAllText(Path.Combine(source, DataFile), $"version {version}");
+        foreach (string file in addedFiles.Prepend(DataFile))
+        {
+            File.WriteAllText(Path.Combine(source, file), $"version {version}");
+        }
         var definition = new ProductDefinition
         {
             Name = Name,
