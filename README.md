@@ -140,7 +140,7 @@ Without arguments, the setup shows its wizard. On the command line:
 | `/peruser`, `/permachine` | Installs for the current user only (no administrator rights) or for all users; without it, the wizard asks and `/quiet` installs for all users. An installed product keeps its context |
 | `PROPERTY=value` | Overrides a choice, e.g. `INSTALL_DESKTOP_SHORTCUT=` to leave the box unchecked |
 | `/lang fr`, `/lang en` | Wizard language; without it, the wizard starts on its language page. The preselected language, and the one a first `/quiet` installation records, follows the Windows display language (French for French, English otherwise); set the product's language property (e.g. `INSTALL_LANGUAGE=fr`) to choose it |
-| `/log <path>` | Writes the log to this file, in an existing folder (default: `%TEMP%\<product>-Setup-<date>-<time>.log`) |
+| `/log <path>` | Writes the log to this file, in an existing folder (default: `%TEMP%\<product>-Setup-<date>-<time>.log`). A path that is itself an argument of this table is refused (`87`): Windows PowerShell 5.1 drops the empty value of `/log ""`, and the next argument would be taken as the path |
 
 Exit codes are those of Windows Installer:
 
@@ -172,7 +172,7 @@ folder under `Program Files`: a folder chosen back then is not kept. Give it on 
 `/quiet`:
 
 ```powershell
-App-1.2.3-Setup.exe INSTALLFOLDER="D:\Apps\Sample App"
+.\App-1.2.3-Setup.exe INSTALLFOLDER="D:\Apps\Sample App"
 ```
 
 ### When it fails

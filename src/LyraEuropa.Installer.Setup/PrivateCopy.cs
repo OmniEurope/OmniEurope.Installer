@@ -8,9 +8,9 @@ namespace LyraEuropa.Installer.Setup;
 /// The copy of the setup program that runs with administrator rights. The .NET Framework reads
 /// <c>&lt;program&gt;.exe.config</c>, which can name code to load before Main, and looks for resource assemblies in the
 /// program's folder; Windows looks there for libraries. A downloaded setup shares its folder with every other download,
-/// so the elevated instance starts from a new folder that is checked to hold this copy and nothing else, then left without
-/// the current user's right to add files. That is a hardening, not a boundary against a program already running as that
-/// user (see <see cref="PrivateFolder.Seal"/>).
+/// so the elevated instance starts from a new folder: the copy goes in, the current user loses the right to add files
+/// there, then the folder is checked to hold this copy and nothing else. That is a hardening, not a boundary against a
+/// program already running as that user (see <see cref="PrivateFolder.Seal"/>).
 /// </summary>
 internal sealed class PrivateCopy : IDisposable
 {

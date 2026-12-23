@@ -297,11 +297,16 @@ public sealed class SetupScenarioTests : IClassFixture<FixtureProduct>, IDisposa
     public void A_log_that_cannot_be_written_stops_the_setup_before_it_installs()
     {
         string missing = Path.Combine(Path.GetTempPath(), $"oe-fixture-missing-{Guid.NewGuid():N}", "setup.log");
+        string malformed = Path.Combine(Path.GetTempPath(), "a|b.log");
 
-        (int exitCode, string output) = ProcessRunner.Run(_fixture.SetupV1, "/quiet", "/log", missing);
+        foreach (string log in new[] { missing, malformed })
+        {
+            (int exitCode, string output) = ProcessRunner.Run(_fixture.SetupV1, "/quiet", "/log", log);
 
-        exitCode.ShouldBe(LogFailure, output);
-        output.ShouldContain(missing);
+            exitCode.ShouldBe(LogFailure, output);
+            output.ShouldContain(log);
+        }
+
         FixtureProduct.Entries().ShouldBeEmpty();
         Directory.Exists(FixtureProduct.InstallFolder).ShouldBeFalse();
     }

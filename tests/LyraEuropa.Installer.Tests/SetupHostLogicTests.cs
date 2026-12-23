@@ -27,6 +27,28 @@ public sealed class SetupHostLogicTests
     }
 
     [Theory]
+    [InlineData("/log", "/uninstall")]
+    [InlineData("/L", "/Quiet")]
+    [InlineData("/log", "INSTALL_STARTUP=")]
+    [InlineData("/lang", "/peruser")]
+    [InlineData("/render-pages", "/x")]
+    public void An_option_never_takes_the_next_argument_as_its_value(string option, string next)
+    {
+        // Windows PowerShell 5.1 drops the empty argument of: setup.exe /quiet /log "" /uninstall
+        Should.Throw<ArgumentException>(() => SetupCommandLine.Parse([option, next])).Message.ShouldContain(next);
+    }
+
+    [Theory]
+    [InlineData("/logs/setup.log")]
+    [InlineData(@".\A=1.log")]
+    [InlineData("a=1.log")]
+    [InlineData("")]
+    public void A_log_path_that_is_not_another_argument_is_kept(string path)
+    {
+        SetupCommandLine.Parse(["/log", path]).LogPath.ShouldBe(path);
+    }
+
+    [Theory]
     [InlineData(null, null, "{A}", "1.0.0", "Install")]
     [InlineData("{A}", "1.0.0", "{A}", "1.0.0", "Repair")]
     [InlineData("{B}", "1.9.0", "{A}", "1.10.0", "Upgrade")]

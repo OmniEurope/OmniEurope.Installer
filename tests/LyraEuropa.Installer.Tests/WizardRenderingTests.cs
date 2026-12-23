@@ -39,4 +39,15 @@ public sealed class WizardRenderingTests : IDisposable
         Directory.GetFiles(pages, "*.png").Length.ShouldBe(16, "eight pages in French and in English");
         File.ReadAllLines(Path.Combine(pages, "layout.txt")).ShouldBeEmpty();
     }
+
+    [WindowsFact]
+    public void A_malformed_log_path_given_to_the_real_setup_ends_with_1622()
+    {
+        // .NET Framework refuses '|' in a path, .NET does not: only the host itself shows it.
+        (int exitCode, string output) = ProcessRunner.Run(_setup, "/quiet", "/log", _temp.Combine("a|b.log"), "/render-pages", _temp.Combine("pages"));
+
+        exitCode.ShouldBe(1622, output);
+        output.ShouldContain("a|b.log");
+        Directory.Exists(_temp.Combine("pages")).ShouldBeFalse();
+    }
 }

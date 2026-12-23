@@ -22,6 +22,8 @@ Notable changes to this project are documented here, following the Keep a Change
   old installation recorded nothing for the machine and Windows Installer cannot give its folder (another installer, a
   main executable renamed since), a folder chosen back then is not kept and the default one under `Program Files` is
   used: run the new setup with `INSTALLFOLDER="D:\Apps\Name"` to keep yours.
+- An option followed by another argument instead of its value (`/log /uninstall`) is refused with `87`. Windows PowerShell
+  5.1 drops the empty value of `/log ""`: the setup took `/uninstall` as the log path and installed.
 - A relative `/log` path is resolved before the setup runs again with administrator rights.
 
 ### Fixed

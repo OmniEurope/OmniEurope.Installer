@@ -20,6 +20,18 @@ internal sealed class SetupCommandLine
     private const string LanguageSwitch = "/lang";
     private const string LogSwitch = "/log";
     private const string ShortLogSwitch = "/l";
+    private const string QuietSwitch = "/quiet";
+    private const string ShortQuietSwitch = "/q";
+    private const string UninstallSwitch = "/uninstall";
+    private const string ShortUninstallSwitch = "/x";
+    private const string RenderPagesSwitch = "/render-pages";
+    private const string RenderDpiSwitch = "/render-dpi";
+
+    private static readonly HashSet<string> Switches = new(StringComparer.Ordinal)
+    {
+        PerUserSwitch, PerMachineSwitch, LanguageSwitch, LogSwitch, ShortLogSwitch, QuietSwitch, ShortQuietSwitch,
+        UninstallSwitch, ShortUninstallSwitch, RenderPagesSwitch, RenderDpiSwitch,
+    };
 
     private SetupCommandLine()
     {
@@ -53,12 +65,12 @@ internal sealed class SetupCommandLine
             string argument = arguments[index];
             switch (argument.ToLowerInvariant())
             {
-                case "/quiet":
-                case "/q":
+                case QuietSwitch:
+                case ShortQuietSwitch:
                     result.Quiet = true;
                     break;
-                case "/uninstall":
-                case "/x":
+                case UninstallSwitch:
+                case ShortUninstallSwitch:
                     result.Uninstall = true;
                     break;
                 case PerUserSwitch:
@@ -74,10 +86,10 @@ internal sealed class SetupCommandLine
                 case ShortLogSwitch:
                     result.LogPath = ValueAfter(arguments, ref index, argument);
                     break;
-                case "/render-pages":
+                case RenderPagesSwitch:
                     result.RenderPagesFolder = ValueAfter(arguments, ref index, argument);
                     break;
-                case "/render-dpi":
+                case RenderDpiSwitch:
                     result.RenderDpi = DensityAfter(arguments, ref index, argument);
                     break;
                 default:
@@ -174,19 +186,34 @@ internal sealed class SetupCommandLine
             throw new ArgumentException($"{option} needs a value.");
         }
 
+        // Windows PowerShell 5.1 drops an empty argument (/log ""): the next option would become the value, and a run meant
+        // to uninstall would install.
+        string value = arguments[index + 1];
+        if (Switches.Contains(value.ToLowerInvariant()) || PropertyNameLength(value) > 0)
+        {
+            throw new ArgumentException($"{option} needs a value, and {value} is another argument. For a file or folder of that name, write .\\{value}.");
+        }
+
         index++;
-        return arguments[index];
+        return value;
     }
 
     private static void AddProperty(SetupCommandLine result, string argument)
     {
-        int equals = argument.IndexOf('=');
-        if (equals <= 0 || !IsPublicProperty(argument.Substring(0, equals)))
+        int equals = PropertyNameLength(argument);
+        if (equals == 0)
         {
             throw new ArgumentException($"Unknown argument '{argument}'. Expected /quiet, /uninstall, /peruser, /permachine, /lang fr|en, /log <path> or PROPERTY=value.");
         }
 
         result.Properties[argument.Substring(0, equals)] = argument.Substring(equals + 1);
+    }
+
+    // The length of the name in PROPERTY=value; 0 when the argument is not one.
+    private static int PropertyNameLength(string argument)
+    {
+        int equals = argument.IndexOf('=');
+        return equals > 0 && IsPublicProperty(argument.Substring(0, equals)) ? equals : 0;
     }
 
     private static bool IsPublicProperty(string name)
