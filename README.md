@@ -155,8 +155,15 @@ Exit codes are those of Windows Installer:
 | `1638` | A newer version is already installed |
 | `87` | Invalid argument |
 
-Before installing, updating, repairing or uninstalling, the setup closes the application started from its install
-folder. An instance it cannot identify, or one started from another folder, is left running and reported in the log
+Before installing, updating, repairing or uninstalling, the setup asks the application started from its install folder to
+close, as a click on its close button does, and waits 5 seconds. When it is still open:
+
+- **with the wizard**, nothing is ended without an answer: the user closes it and the setup checks again, or accepts that
+  it is ended and that its unsaved work is lost, or cancels, and nothing is changed;
+- **with `/quiet`**, there is nobody to ask: the application is ended, **its unsaved work is lost**, and the log says so
+  (`did not close within 5 s: ending it`). Close the application, or warn its users, before a quiet run.
+
+An instance it cannot identify, or one started from another folder, is left running and reported in the log
 (`left running`).
 
 An update removes the former version and installs the new one in a single Windows Installer transaction: when it fails

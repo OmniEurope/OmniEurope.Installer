@@ -16,6 +16,9 @@ Notable changes to this project are documented here, following the Keep a Change
 
 ### Changed
 
+- The wizard no longer ends a running application without a warning: when it does not close within 5 seconds, the user
+  closes it, accepts to lose its unsaved work, or cancels (`1602`, nothing changed). The quiet mode still ends it, writes in the
+  log that its unsaved work is lost, and the README says so.
 - A log that cannot be written, a malformed `/log` path included, stops the setup with `1622` before anything is
   installed or removed.
 - An upgrade no longer takes the folder of an installation for all users from the settings of the user. When that very

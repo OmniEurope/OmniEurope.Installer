@@ -62,6 +62,10 @@ internal sealed class WizardText
     public string UninstallComplete => T("Désinstallation terminée", "Uninstall Complete");
     public string UninstallCompleteInfo => T("{0} a été désinstallé avec succès.", "{0} has been uninstalled successfully.");
 
+    public string ApplicationStillOpen => T(
+        "{0} est encore ouvert. Enregistrez votre travail, puis fermez-le.\n\nFaut-il forcer sa fermeture ?\n\nOui : {0} est fermé tout de suite, le travail non enregistré est perdu.\nNon : l’installation attend encore quelques secondes que {0} soit fermé.\nAnnuler : rien n’est modifié.",
+        "{0} is still open. Save your work, then close it.\n\nForce it to close?\n\nYes: {0} is closed at once, unsaved work is lost.\nNo: the setup waits a few more seconds for {0} to be closed.\nCancel: nothing is changed.");
+
     public string RestartRequired => T("Redémarrez l’ordinateur pour terminer : des fichiers étaient encore utilisés.", "Restart the computer to finish: some files were still in use.");
 
     public string MaintenanceHeaderUpdate(string installedVersion) => string.Format(Pick("{0} {1} est installé", "{0} {1} is installed"), _product, installedVersion);

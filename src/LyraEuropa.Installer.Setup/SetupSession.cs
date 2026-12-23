@@ -58,6 +58,12 @@ internal sealed class SetupSession : IDisposable
     public event Action<string>? Message;
 
     /// <summary>
+    /// Asks the user what to do with the running application that does not close, from the operation's thread; null in
+    /// quiet mode, where it is ended after <see cref="RunningApplication.GracePeriod"/>.
+    /// </summary>
+    public Func<RunningAnswer>? ApplicationStillOpen { get; set; }
+
+    /// <summary>
     /// Reads the payload of <paramref name="setupExecutable"/>, extracts the MSI and license into a private folder and
     /// locks them; the MSI must match the SHA-256 the payload carries.
     /// </summary>
@@ -110,7 +116,10 @@ internal sealed class SetupSession : IDisposable
         static Func<string, string?>? Reader(RegistryKey? key) => key is null ? null : name => key.GetValue(name) as string;
     }
 
-    /// <summary>Runs <paramref name="action"/>; returns the Windows Installer result (0 or 3010 on success, see <see cref="MsiCommandLines"/>).</summary>
+    /// <summary>
+    /// Runs <paramref name="action"/>; returns the Windows Installer result (0 or 3010 on success, see
+    /// <see cref="MsiCommandLines"/>), or 1602 when the user stopped before anything was changed.
+    /// </summary>
     /// <exception cref="LogUnavailableException">The log cannot be written: nothing was changed.</exception>
     public uint Run(SetupAction action, InstallChoices choices, IDictionary<string, string> overrides)
     {
@@ -126,7 +135,10 @@ internal sealed class SetupSession : IDisposable
         }
 
         string? installFolder = InstalledFolder() ?? choices.InstallFolder;
-        RunningApplication.Close(installFolder, Config.MainExecutable, Report);
+        if (!RunningApplication.Close(installFolder, Config.MainExecutable, RunningApplication.GracePeriod, ApplicationStillOpen, Report))
+        {
+            return MsiApi.UserExit;
+        }
 
         var operation = new MsiOperation(Log.FilePath);
         operation.ProgressChanged += percent => ProgressChanged?.Invoke(percent);

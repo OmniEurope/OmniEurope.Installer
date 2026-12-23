@@ -35,6 +35,7 @@ internal sealed class WizardForm : Form
     private readonly Button _cancel;
     private readonly Icon? _icon;
     private WizardPage _page;
+    private WizardPage _startPage;
     private SetupAction _action = SetupAction.Install;
     private bool _busy;
 
@@ -184,6 +185,7 @@ internal sealed class WizardForm : Form
         _pages.BrowseButton.Click += OnBrowse;
         _pages.LogLink.LinkClicked += (_, _) => OpenLog();
         _session.ProgressChanged += percent => SafeInvoke(() => _animator.Report(percent));
+        _session.ApplicationStillOpen = () => (RunningAnswer)Invoke(new Func<RunningAnswer>(AskAboutRunningApplication));
         _session.Message += message => SafeInvoke(() => _pages.Log.AppendText(message.TrimEnd() + Environment.NewLine));
     }
 
@@ -379,6 +381,7 @@ internal sealed class WizardForm : Form
     private void Begin(SetupAction action)
     {
         _action = action;
+        _startPage = _page;
         _pages.ProgressHeader.Text = action switch
         {
             SetupAction.Uninstall => _text.Uninstalling,
@@ -394,12 +397,29 @@ internal sealed class WizardForm : Form
             .ContinueWith(task => SafeInvoke(() => Finish(task)));
     }
 
+    // "No" is preselected: closing the application by hand loses nothing.
+    private RunningAnswer AskAboutRunningApplication() =>
+        MessageBox.Show(this, _text.ApplicationStillOpen, Text, MessageBoxButtons.YesNoCancel, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) switch
+        {
+            DialogResult.Yes => RunningAnswer.ForceClose,
+            DialogResult.No => RunningAnswer.CheckAgain,
+            _ => RunningAnswer.Cancel,
+        };
+
     private void Finish(Task<uint> task)
     {
         _busy = false;
         Exception? failure = task.Exception?.GetBaseException();
         uint result = failure is null ? task.Result : MsiCommandLines.FailureCode(failure);
         ExitCode = (int)result;
+        if (result == MsiApi.UserExit)
+        {
+            // Stopped by the user before anything was changed: back to the page that started the operation.
+            _animator.Stop();
+            ShowPage(_startPage);
+            return;
+        }
+
         if (!MsiCommandLines.IsSuccess(result))
         {
             _animator.Stop();

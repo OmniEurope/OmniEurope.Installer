@@ -125,6 +125,7 @@ public sealed class SetupScenarioTests : IClassFixture<FixtureProduct>, IDisposa
 
             exitCode.ShouldBe(Success);
             log.ShouldContain($"Closing FixtureApp (PID {running.Id})");
+            log.ShouldContain("its unsaved work is lost");
             log.ShouldNotContain("left running");
             running.HasExited.ShouldBeTrue();
             File.ReadAllText(Path.Combine(FixtureProduct.InstallFolder, FixtureProduct.DataFile)).ShouldBe("version 2.0.0");
