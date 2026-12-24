@@ -50,6 +50,6 @@ A version published to nuget.org can be unlisted but never replaced: fix forward
 dotnet build LyraEuropa.Installer.slnx -c Release
 dotnet pack src/LyraEuropa.Installer/LyraEuropa.Installer.csproj -c Release --no-build -o artifacts/packages
 dotnet pack src/LyraEuropa.Installer.Tool/LyraEuropa.Installer.Tool.csproj -c Release --no-build -o artifacts/packages
-./.github/scripts/test-packages.ps1 -PackageDirectory artifacts/packages -ExpectedVersion 1.1.0
+./.github/scripts/test-packages.ps1 -PackageDirectory artifacts/packages -ExpectedVersion 1.1.1
 ./.github/scripts/test-tool.ps1 -PackageDirectory artifacts/packages -Framework net10.0 -Definition tests/LyraEuropa.Installer.Tests/Samples/product.json
 ```
