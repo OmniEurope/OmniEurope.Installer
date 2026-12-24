@@ -4,6 +4,18 @@ Notable changes to this project are documented here, following the Keep a Change
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-24
+
+### Upgrading
+
+- A product definition that names a property starting with `OE_RECORDED_` is now refused at build: rename that property.
+- A script that reads the default values of the language and of the options from the `Property` table of the MSI must read
+  them from the product definition: the table now holds `OE_NOT_GIVEN` for those read back at an update.
+- `/log` followed by another argument instead of its path (`/log /uninstall`, or `/log ""` from Windows PowerShell 5.1) is
+  refused with `87`.
+- A setup built with 1.1.0 refuses to install into a folder that already holds a file of the user under the name of a
+  product file (`1603` with `/quiet`): pick another folder.
+
 ### Added
 
 - `SetupConfig.Files`, a new public member: the files the MSI installs, relative to the install folder. The setup reads it
