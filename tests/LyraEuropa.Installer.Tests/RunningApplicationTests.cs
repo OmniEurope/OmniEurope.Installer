@@ -93,6 +93,60 @@ public sealed class RunningApplicationTests : IDisposable
         _log.ShouldHaveSingleItem().ShouldEndWith("left running");
     }
 
+    [WindowsTheory]
+    [InlineData(HiddenProcess.WaitOnly)]
+    [InlineData(HiddenProcess.Nothing)]
+    public async Task An_instance_that_is_closing_is_waited_for_though_its_path_is_unreadable(string access)
+    {
+        using Process application = StartApplication();
+        HiddenProcess.Restrict(application.Id, access);
+        Task closing = Task.Delay(TimeSpan.FromMilliseconds(500), TestContext.Current.CancellationToken)
+            .ContinueWith(_ => _started!.StandardInput.Close(), TaskScheduler.Default);
+
+        RunningApplication.Close(_temp.Path, _executable, TimeSpan.FromSeconds(30), () => throw new InvalidOperationException("asked"), _log.Add).ShouldBeTrue();
+
+        IsRunning().ShouldBeFalse("the files are replaced while the application still holds them");
+        _log.ShouldContain(line => line.Contains("image path unreadable (5)"));
+        _log.ShouldNotContain(line => line.Contains("left running"));
+        await closing;
+    }
+
+    [WindowsFact]
+    public void An_instance_whose_path_becomes_readable_is_closed_like_any_other()
+    {
+        using Process application = StartApplication();
+        HiddenProcess.Restrict(application.Id, HiddenProcess.WaitOnly);
+
+        RunningApplication.Close(_temp.Path, _executable, Grace, () => RunningAnswer.Cancel, line =>
+        {
+            _log.Add(line);
+            if (line.Contains("image path unreadable"))
+            {
+                HiddenProcess.Restrict(application.Id, HiddenProcess.Everything);
+            }
+        }).ShouldBeFalse();
+
+        _log.ShouldContain($"Closing {application.ProcessName} (PID {application.Id})");
+        IsRunning().ShouldBeTrue();
+    }
+
+    [WindowsTheory]
+    [InlineData(HiddenProcess.WaitOnly)]
+    [InlineData(HiddenProcess.Nothing)]
+    public void A_process_whose_path_stays_unreadable_is_neither_ended_nor_waited_for_beyond_the_grace_period(string access)
+    {
+        using Process application = StartApplication();
+        HiddenProcess.Restrict(application.Id, access);
+        var elapsed = Stopwatch.StartNew();
+
+        Close(() => throw new InvalidOperationException("asked")).ShouldBeTrue();
+
+        elapsed.Elapsed.ShouldBeInRange(Grace, TimeSpan.FromSeconds(20));
+        IsRunning().ShouldBeTrue();
+        _log.Count.ShouldBe(2);
+        _log[1].ShouldEndWith("image path still unreadable after 1 s, so it may run from the install folder: left running, the files it holds are replaced at the next restart");
+    }
+
     [Fact]
     public void The_question_names_the_application_and_what_each_answer_does_in_both_languages()
     {
@@ -105,6 +159,14 @@ public sealed class RunningApplicationTests : IDisposable
     }
 
     private bool Close(Func<RunningAnswer>? ask) => RunningApplication.Close(_temp.Path, _executable, Grace, ask, _log.Add);
+
+    // The process list needs no right on the process, unlike Process.HasExited.
+    private bool IsRunning()
+    {
+        Process[] running = Process.GetProcessesByName(Path.GetFileNameWithoutExtension(_executable));
+        Array.ForEach(running, process => process.Dispose());
+        return running.Length > 0;
+    }
 
     private Process StartApplication()
     {
