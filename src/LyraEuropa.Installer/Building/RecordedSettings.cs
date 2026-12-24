@@ -19,9 +19,6 @@ internal sealed class RecordedSettings
     /// <summary>The value of a recorded property that nobody gave, until the actions of this class replace it.</summary>
     public const string NotGiven = "OE_NOT_GIVEN";
 
-    /// <summary>The start of the names of the properties that receive the registry values.</summary>
-    public const string PropertyPrefix = "OE_RECORDED_";
-
     /// <summary>
     /// The registry value that lists the options the installed version knew: an unchecked option is recorded as an empty
     /// text, which Windows Installer reads as no value, like an option that did not exist yet.
@@ -38,11 +35,6 @@ internal sealed class RecordedSettings
     private const int ActionSequence = 100;
     private const string FolderSuffix = "F";
     private const string KnownSuffix = "O";
-
-    private const string ForAllUsers = "(ALLUSERS = 1 OR (ALLUSERS = 2 AND NOT (MSIINSTALLPERUSER = 1)))";
-
-    // RegLocator roots: 1 is HKCU, 2 is HKLM (it has no "hive of the installation", unlike the Registry table).
-    private static readonly Hive[] Hives = [new("M", 2, "OeReadMachine", ForAllUsers), new("U", 1, "OeReadUser", $"NOT {ForAllUsers}")];
 
     private readonly string _upgradeDetected;
     private readonly RegistryComponentDefinition? _component;
@@ -73,7 +65,7 @@ internal sealed class RecordedSettings
     }
 
     /// <summary>The properties AppSearch sets: they pass from the client process to the elevated one.</summary>
-    public IEnumerable<string> SearchProperties => Hives.SelectMany(hive => Values().Select(value => hive.Property(value.Suffix)));
+    public IEnumerable<string> SearchProperties => RecordedHive.All.SelectMany(hive => Values().Select(value => hive.Property(value.Suffix)));
 
     /// <summary>The initial value of a property of the definition: <see cref="NotGiven"/> when its recorded value is read back.</summary>
     public string InitialValue(string property, string value) => _settings.Any(setting => setting.Property == property) ? NotGiven : value;
@@ -110,7 +102,7 @@ internal sealed class RecordedSettings
     {
         using IMsiInsert searches = database.Prepare(MsiSchema.InsertStatement("AppSearch", "Property", "Signature_"));
         using IMsiInsert locators = database.Prepare(MsiSchema.InsertStatement("RegLocator", "Signature_", "Root", "Key", "Name", "Type"));
-        foreach (Hive hive in Hives)
+        foreach (RecordedHive hive in RecordedHive.All)
         {
             foreach ((string suffix, string valueName) in Values())
             {
@@ -124,12 +116,12 @@ internal sealed class RecordedSettings
     // Which hive counts, then the recorded values, then the defaults of what is still not given.
     private IEnumerable<(string Property, string Target, string Condition)> Actions()
     {
-        foreach (Hive hive in Hives)
+        foreach (RecordedHive hive in RecordedHive.All)
         {
             yield return (hive.Active, "1", $"({_upgradeDetected} OR Installed) AND {hive.Condition}");
         }
 
-        foreach (Hive hive in Hives)
+        foreach (RecordedHive hive in RecordedHive.All)
         {
             if (_folder)
             {
@@ -157,7 +149,7 @@ internal sealed class RecordedSettings
 
     // An empty value is an unchecked option when the list names it, or when the installed version is older than the list:
     // it recorded every option it had.
-    private string WasRecorded(Hive hive, Setting setting, string value)
+    private string WasRecorded(RecordedHive hive, Setting setting, string value)
     {
         if (!setting.IsOption)
         {
@@ -196,9 +188,4 @@ internal sealed class RecordedSettings
         : string.Concat(value.Select(character => character is '[' or ']' or '{' or '}' ? $"[\\{character}]" : $"{character}"));
 
     private sealed record Setting(string Property, string ValueName, string Default, bool IsOption);
-
-    private sealed record Hive(string Letter, int Root, string Active, string Condition)
-    {
-        public string Property(string suffix) => PropertyPrefix + Letter + suffix;
-    }
 }

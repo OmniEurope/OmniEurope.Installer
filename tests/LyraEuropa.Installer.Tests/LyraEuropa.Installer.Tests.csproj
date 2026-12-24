@@ -48,6 +48,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The check of the test reports that the CI runs, compiled into the tests as it is (link). -->
+    <Compile Include="..\LyraEuropa.Installer.TestResultGuard\TestReports.cs" Link="TestResultGuard\TestReports.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- Logic of the net472 setup host without WinForms, compiled into the tests as it is (link). -->
     <Compile Include="..\..\src\LyraEuropa.Installer.Setup\SetupCommandLine.cs" Link="SetupHost\SetupCommandLine.cs" />
     <Compile Include="..\..\src\LyraEuropa.Installer.Setup\SetupDecision.cs" Link="SetupHost\SetupDecision.cs" />

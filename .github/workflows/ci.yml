@@ -23,9 +23,19 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
         with:
-          # The SDK of global.json builds; .NET 10 is installed too, since the packages and the tests also target it.
-          dotnet-version: 10.0.x
           global-json-file: global.json
+      - name: Install the .NET 10 runtime
+        # The SDK of global.json is the only one and builds both targets; the packages and the tests also run on .NET 10,
+        # whose runtime it does not ship. The install script is pinned to a commit of dotnet/install-scripts and checked
+        # against its SHA-256; the newer dotnet.exe already there is kept (-SkipNonVersionedFiles).
+        shell: pwsh
+        run: |
+          Invoke-WebRequest https://raw.githubusercontent.com/dotnet/install-scripts/4a37a9f9d1a061fc389d6515100336db4e51710e/src/dotnet-install.ps1 -OutFile $env:RUNNER_TEMP/dotnet-install.ps1
+          $expected = '3bb07bc8025211836c1e4f9d3f6a044e55b1fb6eec518a6c78851d04e210442b'
+          $actual = (Get-FileHash $env:RUNNER_TEMP/dotnet-install.ps1 -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actual -ne $expected) { throw "dotnet-install.ps1 does not match its pinned SHA-256 ($actual)." }
+          & $env:RUNNER_TEMP/dotnet-install.ps1 -Runtime dotnet -Channel 10.0 -InstallDir (Split-Path (Get-Command dotnet).Source) -SkipNonVersionedFiles -NoPath
+          if (-not (dotnet --list-runtimes | Select-String '^Microsoft\.NETCore\.App 10\.0\.')) { throw 'The .NET 10 runtime is not installed.' }
       - name: Restore
         run: dotnet restore LyraEuropa.Installer.slnx
       - name: Build
@@ -41,8 +51,7 @@ jobs:
           --report-trx --report-trx-filename tests.trx --results-directory artifacts/tests
       - name: Verify test results
         # A missing, empty or failed run is a failure, never a silent pass.
-        shell: pwsh
-        run: ./.github/scripts/verify-test-results.ps1 -ResultsDirectory artifacts/tests -ReportName tests.trx
+        run: dotnet run --project tests/LyraEuropa.Installer.TestResultGuard --configuration Release --no-build -- artifacts/tests tests.trx
       - name: Unit tests on .NET 10
         # The same suite on the other runtime the packages support; coverage is measured once, on .NET 11.
         run: >-
@@ -51,8 +60,7 @@ jobs:
           --configuration Release --no-build --no-progress
           --report-trx --report-trx-filename tests-net10.trx --results-directory artifacts/tests-net10
       - name: Verify .NET 10 test results
-        shell: pwsh
-        run: ./.github/scripts/verify-test-results.ps1 -ResultsDirectory artifacts/tests-net10 -ReportName tests-net10.trx
+        run: dotnet run --project tests/LyraEuropa.Installer.TestResultGuard --configuration Release --no-build -- artifacts/tests-net10 tests-net10.trx
       - name: Coverage floors
         shell: pwsh
         run: ./.github/scripts/coverage-gate.ps1 -CoverageRoot artifacts/tests
@@ -102,8 +110,7 @@ jobs:
           --configuration Release --no-build --no-progress
           --report-trx --report-trx-filename tests.trx --results-directory artifacts/tests
       - name: Verify test results
-        shell: pwsh
-        run: ./.github/scripts/verify-test-results.ps1 -ResultsDirectory artifacts/tests -ReportName tests.trx
+        run: dotnet run --project tests/LyraEuropa.Installer.TestResultGuard --configuration Release --no-build -- artifacts/tests tests.trx
       - name: Build an MSI on Linux and read it with msitools
         run: |
           sudo apt-get update
@@ -145,5 +152,4 @@ jobs:
           --configuration Release --no-build --no-progress
           --report-trx --report-trx-filename integration.trx --results-directory artifacts/integration
       - name: Verify test results
-        shell: pwsh
-        run: ./.github/scripts/verify-test-results.ps1 -ResultsDirectory artifacts/integration -ReportName integration.trx
+        run: dotnet run --project tests/LyraEuropa.Installer.TestResultGuard --configuration Release --no-build -- artifacts/integration integration.trx
