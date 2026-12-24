@@ -51,8 +51,7 @@ jobs:
           --report-trx --report-trx-filename tests.trx --results-directory artifacts/tests
       - name: Verify test results
         # A missing, empty or failed run is a failure, never a silent pass.
-        shell: pwsh
-        run: ./.github/scripts/verify-test-results.ps1 -ResultsDirectory artifacts/tests -ReportName tests.trx
+        run: dotnet run --project tests/LyraEuropa.Installer.TestResultGuard --configuration Release --no-build -- artifacts/tests tests.trx
       - name: Unit tests on .NET 10
         # The same suite on the other runtime the packages support; coverage is measured once, on .NET 11.
         run: >-
@@ -61,8 +60,7 @@ jobs:
           --configuration Release --no-build --no-progress
           --report-trx --report-trx-filename tests-net10.trx --results-directory artifacts/tests-net10
       - name: Verify .NET 10 test results
-        shell: pwsh
-        run: ./.github/scripts/verify-test-results.ps1 -ResultsDirectory artifacts/tests-net10 -ReportName tests-net10.trx
+        run: dotnet run --project tests/LyraEuropa.Installer.TestResultGuard --configuration Release --no-build -- artifacts/tests-net10 tests-net10.trx
       - name: Coverage floors
         shell: pwsh
         run: ./.github/scripts/coverage-gate.ps1 -CoverageRoot artifacts/tests
@@ -112,8 +110,7 @@ jobs:
           --configuration Release --no-build --no-progress
           --report-trx --report-trx-filename tests.trx --results-directory artifacts/tests
       - name: Verify test results
-        shell: pwsh
-        run: ./.github/scripts/verify-test-results.ps1 -ResultsDirectory artifacts/tests -ReportName tests.trx
+        run: dotnet run --project tests/LyraEuropa.Installer.TestResultGuard --configuration Release --no-build -- artifacts/tests tests.trx
       - name: Build an MSI on Linux and read it with msitools
         run: |
           sudo apt-get update
@@ -155,5 +152,4 @@ jobs:
           --configuration Release --no-build --no-progress
           --report-trx --report-trx-filename integration.trx --results-directory artifacts/integration
       - name: Verify test results
-        shell: pwsh
-        run: ./.github/scripts/verify-test-results.ps1 -ResultsDirectory artifacts/integration -ReportName integration.trx
+        run: dotnet run --project tests/LyraEuropa.Installer.TestResultGuard --configuration Release --no-build -- artifacts/integration integration.trx
