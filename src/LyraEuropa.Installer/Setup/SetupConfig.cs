@@ -63,4 +63,8 @@ public sealed class SetupConfig
     /// <summary>ComponentId of the main executable: Windows Installer resolves its installed path from it.</summary>
     [DataMember(Order = 13)]
     public string MainComponentId { get; set; } = string.Empty;
+
+    /// <summary>Every file the MSI installs, relative to the install folder: the setup never replaces a file of the user under one of these names.</summary>
+    [DataMember(Order = 14)]
+    public string[] Files { get; set; } = [];
 }

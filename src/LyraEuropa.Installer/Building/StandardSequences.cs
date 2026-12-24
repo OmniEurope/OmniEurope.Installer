@@ -51,21 +51,28 @@ internal static class StandardSequences
         ("InstallFinalize", 6600),
     ];
 
-    public static void Write(IMsiDatabaseWriter database)
+    /// <summary>Writes the sequences, with <paramref name="recordedSettings"/> (see <see cref="RecordedSettings"/>) in the two that install.</summary>
+    public static void Write(IMsiDatabaseWriter database, IReadOnlyList<(string Action, string? Condition, int Sequence)> recordedSettings)
     {
-        Write(database, "InstallExecuteSequence", InstallExecute);
-        Write(database, "InstallUISequence", InstallUi);
+        Write(database, "InstallExecuteSequence", InstallExecute, recordedSettings);
+        Write(database, "InstallUISequence", InstallUi, recordedSettings);
         Write(database, "AdminExecuteSequence", AdminExecute);
         Write(database, "AdminUISequence", AdminUi);
         Write(database, "AdvtExecuteSequence", AdvertiseExecute);
     }
 
-    private static void Write(IMsiDatabaseWriter database, string table, (string Action, int Sequence)[] actions)
+    private static void Write(IMsiDatabaseWriter database, string table, (string Action, int Sequence)[] actions,
+        IReadOnlyList<(string Action, string? Condition, int Sequence)>? conditional = null)
     {
         using IMsiInsert insert = database.Prepare(MsiSchema.InsertStatement(table, "Action", "Condition", "Sequence"));
         foreach ((string action, int sequence) in actions)
         {
             insert.Execute(action, null, sequence);
+        }
+
+        foreach ((string action, string? condition, int sequence) in conditional ?? [])
+        {
+            insert.Execute(action, condition, sequence);
         }
     }
 }

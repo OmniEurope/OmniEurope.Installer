@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
+using System.IO;
 using System.Linq;
 using Microsoft.Win32;
 
@@ -26,7 +27,12 @@ internal static class LegacyBundles
         foreach (string command in FindQuietUninstallCommands(bundleUpgradeCodes))
         {
             log($"Removing the former setup entry: {command}");
-            (string fileName, string arguments) = SplitCommand(command);
+            if (SplitCommand(command, File.Exists) is not (string fileName, string arguments))
+            {
+                log("This command does not say where its program ends, so it is not run; the entry of the former setup remains.");
+                continue;
+            }
+
             Process? process;
             try
             {
@@ -51,8 +57,12 @@ internal static class LegacyBundles
         }
     }
 
-    /// <summary>Splits "\"C:\path\setup.exe\" /uninstall /quiet" into the program and its arguments.</summary>
-    internal static (string FileName, string Arguments) SplitCommand(string command)
+    /// <summary>
+    /// Splits "\"C:\path\setup.exe\" /uninstall /quiet" into the program and its arguments. Without quotes, a path can hold
+    /// spaces: the program ends at the first ".exe" that names a file for <paramref name="exists"/>, or else at the first
+    /// ".exe". Null when nothing tells where it ends: running the text before the first space could start another program.
+    /// </summary>
+    internal static (string FileName, string Arguments)? SplitCommand(string command, Func<string, bool> exists)
     {
         string trimmed = command.Trim();
         if (trimmed.StartsWith("\"", StringComparison.Ordinal))
@@ -64,8 +74,30 @@ internal static class LegacyBundles
             }
         }
 
-        int space = trimmed.IndexOf(' ');
-        return space < 0 ? (trimmed, string.Empty) : (trimmed.Substring(0, space), trimmed.Substring(space + 1).Trim());
+        int[] ends = ProgramEnds(trimmed).ToArray();
+        if (ends.Length > 0)
+        {
+            int existing = Array.Find(ends, end => exists(trimmed.Substring(0, end)));
+            int end = existing > 0 ? existing : ends[0];
+            return (trimmed.Substring(0, end), trimmed.Substring(end).Trim());
+        }
+
+        return trimmed.Any(char.IsWhiteSpace) ? null : (trimmed, string.Empty);
+    }
+
+    // Every position where a program name can end: after an ".exe" followed by a space or by nothing.
+    private static IEnumerable<int> ProgramEnds(string command)
+    {
+        const string extension = ".exe";
+        for (int index = command.IndexOf(extension, StringComparison.OrdinalIgnoreCase); index >= 0;
+             index = command.IndexOf(extension, index + 1, StringComparison.OrdinalIgnoreCase))
+        {
+            int end = index + extension.Length;
+            if (end == command.Length || char.IsWhiteSpace(command[end]))
+            {
+                yield return end;
+            }
+        }
     }
 
     private static IEnumerable<string> FindQuietUninstallCommands(IReadOnlyCollection<string> bundleUpgradeCodes)

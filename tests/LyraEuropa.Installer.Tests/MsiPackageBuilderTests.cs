@@ -209,6 +209,15 @@ public sealed class MsiPackageBuilderTests : IDisposable
     }
 
     [Fact]
+    public void A_property_named_like_the_ones_that_receive_the_recorded_values_is_refused()
+    {
+        ProductDefinition definition = Definition() with { Properties = new Dictionary<string, string> { ["OE_RECORDED_CHOICE"] = "1" } };
+
+        Should.Throw<InvalidDataException>(() => MsiPackageBuilder.Build(definition, new MsiBuildRequest(_source, "1.0.0", _temp.Combine("out", "x.msi"))))
+            .Message.ShouldContain("property 'OE_RECORDED_CHOICE' is set by the package itself");
+    }
+
+    [Fact]
     public void The_public_builder_rejects_the_same_invalid_definition_as_json_without_writing_output()
     {
         ProductDefinition definition = Definition() with { InstallDirectory = [] };
@@ -225,12 +234,7 @@ public sealed class MsiPackageBuilderTests : IDisposable
     internal static void AssertRefusedForItsInstallDirectory(TempFolder temp, ProductDefinition definition, string output, Action build)
     {
         string json = temp.Combine("invalid.json");
-        File.WriteAllText(json, System.Text.Json.JsonSerializer.Serialize(definition,
-            new System.Text.Json.JsonSerializerOptions
-            {
-                PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase,
-                Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() },
-            }));
+        DefinitionJson.Write(definition, json);
 
         Should.Throw<InvalidDataException>(() => ProductDefinition.Load(json)).Message.ShouldContain("installDirectory");
         Should.Throw<InvalidDataException>(build).Message.ShouldContain("installDirectory");

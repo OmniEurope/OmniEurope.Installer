@@ -4,6 +4,40 @@ Notable changes to this project are documented here, following the Keep a Change
 
 ## [Unreleased]
 
+### Added
+
+- `SetupConfig.Files`, a new public member: the files the MSI installs, relative to the install folder. The setup reads it
+  to refuse a folder where one of them would replace a file of the user.
+- The MSI writes the registry value `RecordedOptions` next to the settings of the setup: the list of the options this version
+  has, which the next update run with the MSI alone reads.
+
+### Changed
+
+- A property name starting with `OE_RECORDED_` is refused at build: the package uses these names itself.
+- In the `Property` table of the MSI, the language and the options that are read back at an update hold `OE_NOT_GIVEN`
+  instead of their declared default value; actions of the MSI set the recorded value, or the default one, at installation. A
+  script that reads the default values from that table must read them from the product definition.
+- The wizard no longer ends a running application without a warning: when it does not close within 5 seconds, the user
+  closes it, accepts to lose its unsaved work, or cancels (`1602`, nothing changed). The quiet mode still ends it, writes
+  in the log that its unsaved work is lost, and the README says so.
+- An option followed by another argument instead of its value (`/log /uninstall`) is refused with `87`. Windows PowerShell
+  5.1 drops the empty value of `/log ""`: the setup took `/uninstall` as the log path and installed.
+
+### Fixed
+
+- An installation into a folder that already holds a file with the name of a product file is refused before anything is
+  changed (`1603` with `/quiet`): that file was replaced, then deleted by the uninstall. "Browse" proposes a sub-folder
+  named after the product when the picked folder is not empty.
+- A folder given on the command line (`INSTALLFOLDER=...`) is shown by the wizard, and the one chosen there is used: the
+  command line silently won.
+- An update run with the MSI alone (`msiexec`, Group Policy) keeps the folder, the language and the options that the
+  installed version recorded; it went back to the default ones. The MSI reads them itself, with standard Windows Installer
+  tables only, from the package built with this version onwards. When the installed package was built with 1.0.0 to 1.0.2, an
+  option it did not have is left unchecked, whatever its default value: pass `PROPERTY=1`, or update with the setup.
+- The entry of a former setup whose uninstall command has no quotes and spaces in its path is removed: the command was cut
+  at the first space. A command that does not show where its program ends is not run, and the log says so.
+- The wizard follows the scale of the display: at 150 % and 200 % only its texts grew, so they were cut and overlapped.
+
 ## [1.0.2] - 2026-12-23
 
 ### Security

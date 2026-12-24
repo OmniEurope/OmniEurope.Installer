@@ -27,6 +27,28 @@ public sealed class SetupHostLogicTests
     }
 
     [Theory]
+    [InlineData("/log", "/uninstall")]
+    [InlineData("/L", "/Quiet")]
+    [InlineData("/log", "INSTALL_STARTUP=")]
+    [InlineData("/lang", "/peruser")]
+    [InlineData("/render-pages", "/x")]
+    public void An_option_never_takes_the_next_argument_as_its_value(string option, string next)
+    {
+        // Windows PowerShell 5.1 drops the empty argument of: setup.exe /quiet /log "" /uninstall
+        Should.Throw<ArgumentException>(() => SetupCommandLine.Parse([option, next])).Message.ShouldContain(next);
+    }
+
+    [Theory]
+    [InlineData("/logs/setup.log")]
+    [InlineData(@".\A=1.log")]
+    [InlineData("a=1.log")]
+    [InlineData("")]
+    public void A_log_path_that_is_not_another_argument_is_kept(string path)
+    {
+        SetupCommandLine.Parse(["/log", path]).LogPath.ShouldBe(path);
+    }
+
+    [Theory]
     [InlineData(null, null, "{A}", "1.0.0", "Install")]
     [InlineData("{A}", "1.0.0", "{A}", "1.0.0", "Repair")]
     [InlineData("{B}", "1.9.0", "{A}", "1.10.0", "Upgrade")]
@@ -286,7 +308,28 @@ public sealed class SetupHostLogicTests
     [InlineData(@"C:\Setup.exe", @"C:\Setup.exe", "")]
     public void A_quiet_uninstall_command_is_split_into_program_and_arguments(string command, string fileName, string arguments)
     {
-        LegacyBundles.SplitCommand(command).ShouldBe((fileName, arguments));
+        LegacyBundles.SplitCommand(command, _ => false).ShouldBe((fileName, arguments));
+    }
+
+    [Theory]
+    [InlineData(@"C:\Program Files\Former App\Setup.exe /uninstall /quiet", @"C:\Program Files\Former App\Setup.exe", "/uninstall /quiet")]
+    [InlineData(@"C:\Program Files\Former App\SETUP.EXE", @"C:\Program Files\Former App\SETUP.EXE", "")]
+    [InlineData(@"C:\My.exe Tools\Setup.exe /x", @"C:\My.exe Tools\Setup.exe", "/x")]
+    [InlineData(@"C:\Gone App\Setup.exe /log C:\Other.exe", @"C:\Gone App\Setup.exe", @"/log C:\Other.exe")]
+    [InlineData("MsiExec.exe /X{6D1C2B6E-4F0A-4C47-9C4E-0E0F3C2D1A55} /qn", "MsiExec.exe", "/X{6D1C2B6E-4F0A-4C47-9C4E-0E0F3C2D1A55} /qn")]
+    public void A_command_without_quotes_is_split_after_its_program_even_with_spaces_in_the_path(string command, string fileName, string arguments)
+    {
+        string[] existing = [@"C:\Program Files\Former App\Setup.exe", @"C:\My.exe Tools\Setup.exe"];
+
+        LegacyBundles.SplitCommand(command, path => existing.Contains(path, StringComparer.OrdinalIgnoreCase)).ShouldBe((fileName, arguments));
+    }
+
+    [Theory]
+    [InlineData(@"C:\Program Files\Former App\Setup /uninstall")]
+    [InlineData(@"C:\Program Files\Former App\Setup.executable /uninstall")]
+    public void A_command_that_does_not_show_where_its_program_ends_is_not_run(string command)
+    {
+        LegacyBundles.SplitCommand(command, _ => false).ShouldBeNull();
     }
 
     [Fact]

@@ -18,6 +18,9 @@ public sealed class SetupScenarioTests : IClassFixture<FixtureProduct>, IDisposa
     private const int LogFailure = 1622;
     private const int AnotherVersionInstalled = 1638;
 
+    private const string Checked = "1";
+    private const string Unchecked = "";
+
     private readonly FixtureProduct _fixture;
 
     public SetupScenarioTests(FixtureProduct fixture)
@@ -125,6 +128,7 @@ public sealed class SetupScenarioTests : IClassFixture<FixtureProduct>, IDisposa
 
             exitCode.ShouldBe(Success);
             log.ShouldContain($"Closing FixtureApp (PID {running.Id})");
+            log.ShouldContain("its unsaved work is lost");
             log.ShouldNotContain("left running");
             running.HasExited.ShouldBeTrue();
             File.ReadAllText(Path.Combine(FixtureProduct.InstallFolder, FixtureProduct.DataFile)).ShouldBe("version 2.0.0");
@@ -294,14 +298,66 @@ public sealed class SetupScenarioTests : IClassFixture<FixtureProduct>, IDisposa
     }
 
     [IntegrationFact]
+    public void An_update_by_the_msi_alone_keeps_the_folder_and_the_options_for_all_users() => UpdateByTheMsiAlone(_fixture.SetupV1, "/permachine", Checked, "ALLUSERS=1");
+
+    [IntegrationFact]
+    public void An_update_by_the_msi_alone_keeps_the_folder_and_the_options_of_one_user() => UpdateByTheMsiAlone(_fixture.SetupV1, "/peruser", Checked, "ALLUSERS=2", "MSIINSTALLPERUSER=1");
+
+    // The installed package does not list its options: Windows Installer cannot tell a new option from an unchecked one.
+    [IntegrationFact]
+    public void An_update_by_the_msi_alone_from_the_published_version_keeps_its_choices_and_leaves_a_new_option_unchecked() =>
+        UpdateByTheMsiAlone(_fixture.PublishedToolSetup, "/permachine", Unchecked, "ALLUSERS=1");
+
+    [IntegrationFact]
+    public void An_update_by_the_msi_alone_from_the_published_version_checks_the_new_option_given_on_the_command_line() =>
+        UpdateByTheMsiAlone(_fixture.PublishedToolSetup, "/permachine", Checked, "ALLUSERS=1", $"{FixtureProduct.AddedOption}=1");
+
+    /// <summary>
+    /// Installs <paramref name="setup"/> in a chosen folder with the shortcut unchecked, then version 2.0.0 with its MSI:
+    /// both choices are kept, and <see cref="FixtureProduct.AddedOption"/> is recorded as <paramref name="addedOption"/>.
+    /// </summary>
+    private void UpdateByTheMsiAlone(string setup, string scope, string addedOption, params string[] msiArguments)
+    {
+        string root = Path.Combine(Path.GetTempPath(), $"oe-fixture-chosen-{Guid.NewGuid():N}");
+        string chosen = Path.Combine(root, "Chosen");
+        try
+        {
+            _fixture.Run(setup, scope, $"INSTALLFOLDER={chosen}", $"{FixtureProduct.ShortcutOption}=").ExitCode.ShouldBe(Success);
+
+            (int exitCode, string output) = ProcessRunner.Run("msiexec.exe", ["/i", _fixture.MsiV2, "/qn", "REBOOT=ReallySuppress", .. msiArguments]);
+
+            exitCode.ShouldBe(Success, output);
+            FixtureProduct.Entries().ShouldHaveSingleItem().Version.ShouldBe("2.0.0");
+            File.ReadAllText(Path.Combine(chosen, FixtureProduct.DataFile)).ShouldBe("version 2.0.0");
+            File.Exists(FixtureProduct.StartMenuShortcut).ShouldBeFalse("the option left unchecked");
+            File.Exists(FixtureProduct.UserStartMenuShortcut).ShouldBeFalse("the option left unchecked");
+            // Unchecked is an empty value.
+            (FixtureProduct.RecordedSetting(FixtureProduct.AddedOption, perUser: scope == "/peruser") ?? Unchecked).ShouldBe(addedOption);
+        }
+        finally
+        {
+            UninstallAndRemoveFolder();
+            if (Directory.Exists(root))
+            {
+                Directory.Delete(root, recursive: true);
+            }
+        }
+    }
+
+    [IntegrationFact]
     public void A_log_that_cannot_be_written_stops_the_setup_before_it_installs()
     {
         string missing = Path.Combine(Path.GetTempPath(), $"oe-fixture-missing-{Guid.NewGuid():N}", "setup.log");
+        string malformed = Path.Combine(Path.GetTempPath(), "a|b.log");
 
-        (int exitCode, string output) = ProcessRunner.Run(_fixture.SetupV1, "/quiet", "/log", missing);
+        foreach (string log in new[] { missing, malformed })
+        {
+            (int exitCode, string output) = ProcessRunner.Run(_fixture.SetupV1, "/quiet", "/log", log);
 
-        exitCode.ShouldBe(LogFailure, output);
-        output.ShouldContain(missing);
+            exitCode.ShouldBe(LogFailure, output);
+            output.ShouldContain(log);
+        }
+
         FixtureProduct.Entries().ShouldBeEmpty();
         Directory.Exists(FixtureProduct.InstallFolder).ShouldBeFalse();
     }
@@ -322,6 +378,40 @@ public sealed class SetupScenarioTests : IClassFixture<FixtureProduct>, IDisposa
         finally
         {
             FixtureProduct.RemoveSettings(perUser: true);
+        }
+    }
+
+    [IntegrationFact]
+    public void A_file_of_the_user_is_never_replaced_and_the_others_survive_the_uninstall()
+    {
+        string folder = Path.Combine(Path.GetTempPath(), $"oe-fixture-documents-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(folder);
+        string sameName = Path.Combine(folder, FixtureProduct.DataFile);
+        string other = Path.Combine(folder, "letter.txt");
+        File.WriteAllText(sameName, "mine");
+        File.WriteAllText(other, "mine too");
+        try
+        {
+            (int refused, string log) = _fixture.Run(_fixture.SetupV1, $"INSTALLFOLDER={folder}");
+
+            refused.ShouldBe(InstallFailure, Tail(log));
+            log.ShouldContain(sameName);
+            File.ReadAllText(sameName).ShouldBe("mine");
+            FixtureProduct.Entries().ShouldBeEmpty();
+
+            File.Delete(sameName);
+            _fixture.Run(_fixture.SetupV1, $"INSTALLFOLDER={folder}").ExitCode.ShouldBe(Success);
+            _fixture.Run(_fixture.SetupV2).ExitCode.ShouldBe(Success);
+            File.ReadAllText(sameName).ShouldBe("version 2.0.0", "an update replaces its own files");
+            _fixture.Run(_fixture.SetupV2, "/uninstall").ExitCode.ShouldBe(Success);
+
+            Directory.GetFileSystemEntries(folder).ShouldBe([other]);
+            File.ReadAllText(other).ShouldBe("mine too");
+        }
+        finally
+        {
+            UninstallAndRemoveFolder();
+            Directory.Delete(folder, recursive: true);
         }
     }
 

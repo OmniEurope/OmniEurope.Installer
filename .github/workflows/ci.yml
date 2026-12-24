@@ -122,7 +122,8 @@ jobs:
     # GitHub's Windows runners are disposable and run as administrator: the setup executable is run for
     # real, quietly, on a throwaway fixture product (install, update, downgrade, repair, failed update rolled back, running app,
     # former setup entry, file in use, unwritable log, folder recorded by the user, private elevated copy, per-user
-    # install and update, the MSI alone as a Group Policy assignment runs it).
+    # install and update, the MSI alone as a Group Policy assignment runs it, an update by the MSI alone, also from
+    # a package built with the published 1.0.2 tool, a file of the user in the install folder).
     runs-on: windows-2025
     timeout-minutes: 20
     env:

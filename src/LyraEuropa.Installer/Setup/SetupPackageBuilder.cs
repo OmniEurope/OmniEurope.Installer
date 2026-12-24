@@ -107,6 +107,7 @@ public static class SetupPackageBuilder
             LegacyBundleUpgradeCodes = [.. setup.LegacyBundleUpgradeCodes.Select(MsiNames.Format)],
             LicenseNoticeFr = setup.LicenseNoticeFr ?? string.Empty,
             MainComponentId = MainComponentId(msi, msiPath, definition.MainExecutable),
+            Files = InstalledFiles(msi),
         };
     }
 
@@ -117,6 +118,22 @@ public static class SetupPackageBuilder
         string component = msi.Select("File", "File", "Component_").SingleOrDefault(row => row[0] == fileId)?[1]
             ?? throw new InvalidDataException($"{msiPath} does not install the main executable '{mainExecutable}' of the definition.");
         return msi.Select("Component", "Component", "ComponentId").Single(row => row[0] == component)[1] ?? string.Empty;
+    }
+
+    // The path of each file, from the tables of the MSI: its long name, then the folders up to INSTALLFOLDER.
+    private static string[] InstalledFiles(ManagedMsiReader msi)
+    {
+        Dictionary<string, string> folders = msi.Select("Component", "Component", "Directory_").ToDictionary(row => row[0]!, row => row[1]!);
+        Dictionary<string, (string? Parent, string Name)> directories = msi.Select("Directory", "Directory", "Directory_Parent", "DefaultDir")
+            .ToDictionary(row => row[0]!, row => (row[1], LongName(row[2]!)));
+        return [.. msi.Select("File", "Component_", "FileName").Select(row => Prefix(folders[row[0]!]) + LongName(row[1]!))];
+
+        string Prefix(string directory) => directory == DirectoryLayout.InstallFolder || directories[directory].Parent is not string parent
+            ? string.Empty
+            : Prefix(parent) + directories[directory].Name + MsiPath.Separator;
+
+        // "SHORT~1.TXT|Long name.txt", or the name alone.
+        static string LongName(string name) => name[(name.IndexOf('|') + 1)..];
     }
 
     private static string? ReadProperty(ManagedMsiReader msi, string name) =>

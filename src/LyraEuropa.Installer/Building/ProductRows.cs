@@ -28,10 +28,12 @@ internal sealed class ProductRows
 
     private readonly ProductDefinition _definition;
     private readonly string _iconName;
+    private readonly RecordedSettings _recorded;
 
     public ProductRows(ProductDefinition definition)
     {
         _definition = definition;
+        _recorded = new RecordedSettings(definition, UpgradeDetected);
         _iconName = "ProductIcon" + Path.GetExtension(definition.MainExecutable);
     }
 
@@ -41,6 +43,7 @@ internal sealed class ProductRows
     {
         var secure = new List<string> { UpgradeDetected, DowngradeDetected, DirectoryLayout.InstallFolder };
         secure.AddRange(_definition.Properties.Keys);
+        secure.AddRange(_recorded.SearchProperties);
         var properties = new List<(string Name, string Value)>
         {
             ("ProductCode", productCode),
@@ -65,7 +68,7 @@ internal sealed class ProductRows
         };
         // The Property table refuses an empty value (error 2210). An empty default is the same as no row: the
         // property stays unset unless the command line sets it, which is what an unchecked option means.
-        properties.AddRange(_definition.Properties.Where(pair => pair.Value.Length > 0).Select(pair => (pair.Key, pair.Value)));
+        properties.AddRange(_definition.Properties.Select(pair => (pair.Key, Value: _recorded.InitialValue(pair.Key, pair.Value))).Where(pair => pair.Value.Length > 0));
 
         using IMsiInsert insert = database.Prepare(MsiSchema.InsertStatement("Property", "Property", "Value"));
         foreach ((string name, string value) in properties)
@@ -87,6 +90,9 @@ internal sealed class ProductRows
         database.Execute(MsiSchema.InsertStatement("LaunchCondition", "Condition", "Description"),
             $"Installed OR NOT {DowngradeDetected}", _definition.DowngradeErrorMessage);
     }
+
+    /// <summary>Reads back what the installed version recorded; returns the rows for the install sequences.</summary>
+    public IReadOnlyList<(string Action, string? Condition, int Sequence)> WriteRecordedSettings(IMsiDatabaseWriter database) => _recorded.Write(database);
 
     public void WriteIcon(IMsiDatabaseWriter database, string mainExecutablePath)
     {
@@ -133,6 +139,11 @@ internal sealed class ProductRows
             {
                 RegistryValueDefinition value = component.Values[index];
                 WriteRegistryValue(database, $"{component.Id}_{index}", root, component.Key, value.Name, Encode(value), component.Id);
+            }
+
+            if (_recorded.KnownOptions(component) is string options)
+            {
+                WriteRegistryValue(database, $"{component.Id}_{component.Values.Count}", root, component.Key, RecordedSettings.KnownOptionsValue, options, component.Id);
             }
 
             WriteComponent(database, component.Id, DirectoryLayout.InstallFolder, component.Condition, $"{component.Id}_0");

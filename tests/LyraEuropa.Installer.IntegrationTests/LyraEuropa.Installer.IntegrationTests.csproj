@@ -24,6 +24,7 @@
 
   <ItemGroup>
     <Compile Include="..\LyraEuropa.Installer.Tests\TempFolder.cs" Link="Shared\TempFolder.cs" />
+    <Compile Include="..\LyraEuropa.Installer.Tests\DefinitionJson.cs" Link="Shared\DefinitionJson.cs" />
     <Compile Include="..\LyraEuropa.Installer.Tests\ProcessRunner.cs" Link="Shared\ProcessRunner.cs" />
     <Compile Include="..\LyraEuropa.Installer.Tests\WindowsOnly.cs" Link="Shared\WindowsOnly.cs" />
     <Compile Include="..\LyraEuropa.Installer.Tests\IsolatedMachine.cs" Link="Shared\IsolatedMachine.cs" />

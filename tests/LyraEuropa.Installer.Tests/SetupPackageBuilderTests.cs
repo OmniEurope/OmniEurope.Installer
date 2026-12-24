@@ -36,6 +36,7 @@ public sealed class SetupPackageBuilderTests : IDisposable
         payload.Config.ProductVersion.ShouldBe("2.1.0");
         payload.Config.UpgradeCode.ShouldBe("{6D1C2B6E-4F0A-4C47-9C4E-0E0F3C2D1A55}");
         payload.Config.MainComponentId.ShouldBe(MsiNames.StableGuid(definition.UpgradeCode, "file:Sample.exe"));
+        payload.Config.Files.ShouldBe(["Sample.exe", @"wwwroot\css\a style sheet.css"], ignoreOrder: true);
         payload.Config.Options.Select(option => option.DefaultChecked).ShouldBe([true, false]);
         payload.Config.LegacyBundleUpgradeCodes.ShouldBe(["{C4D19E62-7B3A-4E85-A0F7-2B6D8C1E5A93}"]);
         string extracted = _temp.Combine("extracted.msi");
@@ -270,6 +271,7 @@ public sealed class SetupPackageBuilderTests : IDisposable
         string source = _temp.Combine("publish");
         Directory.CreateDirectory(source);
         File.Copy(SetupHost, Path.Combine(source, "Sample.exe"), overwrite: true);
+        _temp.WriteFile(Path.Combine("publish", "wwwroot", "css", "a style sheet.css"), "body {}"u8.ToArray());
         var definition = new ProductDefinition
         {
             Name = "App",

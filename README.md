@@ -84,13 +84,13 @@ A complete example is [tests/LyraEuropa.Installer.Tests/Samples/product.json](te
 | `mainExecutable` | Executable relative to the published folder: shortcut target and icon source |
 | `installDirectory` | Folder chain under 64-bit Program Files; the last one is `INSTALLFOLDER` |
 | `downgradeErrorMessage` | Shown when a newer version is already installed |
-| `properties` | Public properties and their defaults; the command line can override them |
+| `properties` | Public properties and their defaults; the command line can override them. The names the package sets itself, and those starting with `OE_RECORDED_`, are refused at build |
 | `exclude` | File name patterns (`*`, `?`) left out of the published folder |
 | `shortcuts[]` | `id`, `location` (`ProgramMenu` or `Desktop`), `folder` (Start menu sub-folder), `name`, `description`, `condition`, and the `registryKey`/`registryName` that records the shortcut (in the installation's hive) |
 | `registryComponents[]` | `id`, `condition`, `root` (`Installation`: HKCU for a per-user installation and HKLM for a per-machine one, required for the component that records `setup.settingsKey`; or a fixed `CurrentUser` or `LocalMachine`), `key`, `values[]` of `name` (omitted for the default value), `type` (`String` or `Integer`) and `value` (may reference properties such as `[INSTALLFOLDER]`) |
 | `setup.settingsKey` | Key read to prefill the wizard from the installed context's hive (HKCU per user, HKLM per machine): `InstallFolder`, `Language` and each option's `settingName`, as written by a registry component. When an older per-machine installation recorded nothing under HKLM, its options and language are read from HKCU, never its folder: that one comes from Windows Installer (see [Upgrading a very old installation](#upgrading-a-very-old-installation)) |
 | `setup.languageProperty` | Public property receiving `fr` or `en`; omitted when the product has no language choice |
-| `setup.options[]` | Check boxes: `property` (`"1"` when checked, empty otherwise), `settingName`, `labelFr`, `labelEn` |
+| `setup.options[]` | Check boxes: `property` (`"1"` when checked, empty otherwise), `settingName`, `labelFr`, `labelEn`. Give only these two values: for the MSI, any value that is not empty checks the option, `0` included, while the setup reads only `1` as checked |
 | `setup.legacyBundleUpgradeCodes` | BundleUpgradeCodes of former setup bundles whose Installed apps entry is removed after a successful operation |
 | `setup.licenseNoticeFr` | French note shown above the license text |
 
@@ -140,7 +140,7 @@ Without arguments, the setup shows its wizard. On the command line:
 | `/peruser`, `/permachine` | Installs for the current user only (no administrator rights) or for all users; without it, the wizard asks and `/quiet` installs for all users. An installed product keeps its context |
 | `PROPERTY=value` | Overrides a choice, e.g. `INSTALL_DESKTOP_SHORTCUT=` to leave the box unchecked |
 | `/lang fr`, `/lang en` | Wizard language; without it, the wizard starts on its language page. The preselected language, and the one a first `/quiet` installation records, follows the Windows display language (French for French, English otherwise); set the product's language property (e.g. `INSTALL_LANGUAGE=fr`) to choose it |
-| `/log <path>` | Writes the log to this file, in an existing folder (default: `%TEMP%\<product>-Setup-<date>-<time>.log`) |
+| `/log <path>` | Writes the log to this file, in an existing folder (default: `%TEMP%\<product>-Setup-<date>-<time>.log`). A path that is itself an argument of this table is refused (`87`): Windows PowerShell 5.1 drops the empty value of `/log ""`, and the next argument would be taken as the path |
 
 Exit codes are those of Windows Installer:
 
@@ -149,20 +149,59 @@ Exit codes are those of Windows Installer:
 | `0` | Success |
 | `3010` | Success; some files in use are replaced at the next restart. The setup never restarts the computer itself. |
 | `1602` | Cancelled, including a declined administrator prompt |
-| `1603` | Failure, including a damaged setup file |
+| `1603` | Failure, including a damaged setup file or a file of yours that the installation would replace |
 | `1605` | Uninstall requested but the product is not installed |
 | `1622` | The log cannot be written; nothing was installed or removed |
 | `1638` | A newer version is already installed |
 | `87` | Invalid argument |
 
-Before installing, updating, repairing or uninstalling, the setup closes the application started from its install
-folder. An instance it cannot identify, or one started from another folder, is left running and reported in the log
+Before installing, updating, repairing or uninstalling, the setup asks the application started from its install folder to
+close, as a click on its close button does, and waits 5 seconds. When it is still open:
+
+- **with the wizard**, nothing is ended without an answer: the user closes it and the setup checks again, or accepts that
+  it is ended and that its unsaved work is lost, or cancels, and nothing is changed;
+- **with `/quiet`**, there is nobody to ask: the application is ended, **its unsaved work is lost**, and the log says so
+  (`did not close within 5 s: ending it`). Close the application, or warn its users, before a quiet run.
+
+The other Windows sessions count too: with administrator rights, the setup also ends an instance that another user opened from
+that folder. It cannot ask the windows of another session to close, so that user is not warned and loses their unsaved
+work.
+
+An instance it cannot identify, or one started from another folder, is left running and reported in the log
 (`left running`).
+
+The setup never replaces a file of yours. When the install folder already holds a file with the name of a product file, and
+the product is not installed there, nothing is installed: the wizard names the file and lets you choose another folder,
+`/quiet` ends with `1603` and names it in the log. Your other files stay, during the uninstall too. A folder picked
+with "Browse" that is not empty gets a sub-folder named after the product. In the folder of the installed product, an update
+or a repair replaces every file it brings, one of yours with the same name included. The MSI used alone does not make this
+check.
 
 An update removes the former version and installs the new one in a single Windows Installer transaction: when it fails
 or is cancelled, Windows Installer rolls back to the former version. This needs rollback to be enabled (a machine policy,
 `DisableRollback`, or the `DISABLEROLLBACK` property turns it off) and enough free disk space to keep the replaced files
 until the end; without either, a failed update can leave the machine without the product.
+
+### Updating with the MSI alone
+
+An update run with the MSI itself (`msiexec`, Group Policy) keeps the folder, the language and the options of the installed
+version. The MSI reads what the registry component of `setup.settingsKey` recorded (`InstallFolder`,
+`Language` and the `settingName` of each option, each holding the property alone, such as `[INSTALLFOLDER]`), under HKLM for an
+installation for all users and under HKCU for a per-user one. A property given on the command line wins. A first
+installation, or a product that records nothing, uses the default values.
+
+An option that the installed version did not have takes its default value only when the installed package was built with a
+version later than 1.0.2: such a package lists its options in the registry value `RecordedOptions`, which the MSI adds to that
+component. A package built with 1.0.0 to 1.0.2 has no such list, and the MSI cannot tell a new option from an unchecked
+one: it leaves the new option unchecked and records it so, whatever its default value. The setup gives it its
+default value. To check it, update with the setup, or pass the property to the MSI:
+
+```powershell
+msiexec /i App-1.2.3.msi /qn INSTALL_NEW_OPTION=1
+```
+
+This relies on `InstallFolder` being recorded: when a package built with 1.0.0 to 1.0.2 did not record it, its unchecked
+options take their default value again.
 
 ### Upgrading a very old installation
 
@@ -172,7 +211,7 @@ folder under `Program Files`: a folder chosen back then is not kept. Give it on 
 `/quiet`:
 
 ```powershell
-App-1.2.3-Setup.exe INSTALLFOLDER="D:\Apps\Sample App"
+.\App-1.2.3-Setup.exe INSTALLFOLDER="D:\Apps\Sample App"
 ```
 
 ### When it fails
@@ -219,14 +258,17 @@ packages, checks their content and runs each variant of the packed tool. Publica
 The unit job collects coverage of the library (`src/LyraEuropa.Installer`) and enforces 95% line coverage, 85% branch
 coverage and a maximum CRAP score of 30 without exceptions. The setup host and the tool run as separate processes in
 the tests and are not part of that measure; the host logic without WinForms is unit tested through linked source
-files. Both jobs reject missing, empty or unsuccessful TRX results.
+files. The tests also have the real setup draw every page of the wizard at 100, 150 and 200 %
+(`/render-pages <folder> /render-dpi <n>`, which installs nothing) and fail on a text that is cut or covered.
+Both jobs reject missing, empty or unsuccessful TRX results.
 
 A second job runs `tests/LyraEuropa.Installer.IntegrationTests`: the setup executable is run for real, quietly, on a
 throwaway fixture product (install, then uninstall leaving no file, folder, shortcut, entry or setting; update to a
 single entry; refused downgrade; running application closed; former setup entry removed; file held by another
 program giving `3010` without restart; repair; failed update that keeps the installed version; unwritable log refused before
-installing; folder recorded by the user ignored for an installation for all users; elevated private copy). These tests install on the machine, so they never run on a developer
-machine or a plain build agent: see "Tests that install" below. Without the isolation, or on another platform, they are
+installing; folder recorded by the user ignored for an installation for all users; elevated private copy; update by the MSI alone that keeps the folder and the options, also from a package built with
+the published version 1.0.2, taken from nuget.org; file of the user in the install folder neither replaced nor deleted). These tests install on the machine, so they never run on a developer machine or a
+plain build agent: see "Tests that install" below. Without the isolation, or on another platform, they are
 reported as skipped with their reason (never as passed).
 
 ### Tests that install

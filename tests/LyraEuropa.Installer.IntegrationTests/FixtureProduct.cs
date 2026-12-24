@@ -8,6 +8,7 @@ using LyraEuropa.Installer.Building;
 using LyraEuropa.Installer.Product;
 using LyraEuropa.Installer.Setup;
 using LyraEuropa.Installer.Tests;
+using LyraEuropa.Installer.Tests.Guards;
 
 namespace LyraEuropa.Installer.IntegrationTests;
 
@@ -23,6 +24,14 @@ public sealed class FixtureProduct : IDisposable
     public const string MainExecutable = "FixtureApp.exe";
     public const string DataFile = "data.txt";
     public const string AddedFile = "added.txt";
+    public const string ShortcutOption = "INSTALL_SHORTCUT";
+
+    /// <summary>An option, checked by default, that the package of <see cref="PublishedToolVersion"/> does not have; it only records its value.</summary>
+    public const string AddedOption = "INSTALL_ADDED";
+
+    /// <summary>The last version published before the MSI recorded the list of its options.</summary>
+    public const string PublishedToolVersion = "1.0.2";
+
     public const string SettingsKey = @"Software\LyraEuropa\InstallerFixture\Installer";
     public const string OptInVariable = IsolatedMachine.OptInVariable;
 
@@ -36,14 +45,16 @@ public sealed class FixtureProduct : IDisposable
 
     private readonly TempFolder _temp = new();
     private readonly bool _inert;
+    private readonly Lazy<string> _publishedToolSetup;
 
     public FixtureProduct()
     {
+        _publishedToolSetup = new Lazy<string>(BuildSetupWithPublishedTool);
         if (!IntegrationOptIn.IsEnabled)
         {
             // xunit builds the class fixture even when every scenario is skipped (see IntegrationFactAttribute):
             // an inert fixture, which no scenario can reach, keeps those runs reported as skipped, not failed.
-            HostExecutable = SetupV1 = SetupV2 = SetupV3 = MsiV1 = string.Empty;
+            HostExecutable = SetupV1 = SetupV2 = SetupV3 = MsiV1 = MsiV2 = string.Empty;
             _inert = true;
             return;
         }
@@ -63,7 +74,7 @@ public sealed class FixtureProduct : IDisposable
 
         RemoveLeftovers();
         (MsiV1, SetupV1) = BuildSetup("1.0.0");
-        (_, SetupV2) = BuildSetup("2.0.0");
+        (MsiV2, SetupV2) = BuildSetup("2.0.0");
         (_, SetupV3) = BuildSetup("3.0.0", AddedFile);
     }
 
@@ -81,6 +92,15 @@ public sealed class FixtureProduct : IDisposable
 
     /// <summary>The MSI of version 1.0.0 alone, as a Group Policy assignment deploys it.</summary>
     public string MsiV1 { get; }
+
+    /// <summary>The MSI of version 2.0.0 alone, for an update without the setup.</summary>
+    public string MsiV2 { get; }
+
+    /// <summary>
+    /// Version 1.0.0 of the fixture, without <see cref="AddedOption"/>, built by the tool <see cref="PublishedToolVersion"/>
+    /// of nuget.org. Built on first use, so that a nuget.org that does not answer fails only the scenarios that need it.
+    /// </summary>
+    public string PublishedToolSetup => _publishedToolSetup.Value;
 
     public static string InstallFolder =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "LyraEuropa.Tests", "Fixture");
@@ -120,13 +140,16 @@ public sealed class FixtureProduct : IDisposable
     }
 
     /// <summary>The install folder recorded by the MSI in the installation's hive: HKCU per user, HKLM per machine.</summary>
-    public static string? RecordedInstallFolder(bool perUser = false)
+    public static string? RecordedInstallFolder(bool perUser = false) => RecordedSetting("InstallFolder", perUser);
+
+    /// <summary>A value recorded by the MSI in the installation's hive; null when there is none.</summary>
+    public static string? RecordedSetting(string name, bool perUser)
     {
         using RegistryKey root = perUser
             ? RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Default)
             : RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
         using RegistryKey? settings = root.OpenSubKey(SettingsKey);
-        return settings?.GetValue("InstallFolder") as string;
+        return settings?.GetValue(name) as string;
     }
 
     /// <summary>
@@ -202,52 +225,103 @@ public sealed class FixtureProduct : IDisposable
 
     private (string Msi, string Setup) BuildSetup(string version, params string[] addedFiles)
     {
+        string source = Publish($"publish-{version}", version, addedFiles);
+        ProductDefinition definition = Definition(ShortcutOption, AddedOption);
+        MsiBuildResult msi = MsiPackageBuilder.Build(definition, new MsiBuildRequest(source, version, _temp.Combine($"fixture-{version}.msi")));
+        string setup = _temp.Combine($"fixture-{version}-Setup.exe");
+        SetupPackageBuilder.Build(definition, new SetupBuildRequest(HostExecutable, msi.OutputPath, null, IconSource, setup));
+        return (msi.OutputPath, setup);
+    }
+
+    private string BuildSetupWithPublishedTool()
+    {
+        const string version = "1.0.0";
+        string folder = _temp.Combine("published-tool");
+        string source = Publish("publish-by-published-tool", version);
+        string definition = _temp.Combine("published-tool.json");
+        DefinitionJson.Write(Definition(ShortcutOption), definition);
+        // The configuration of the repository names nuget.org alone.
+        Build("dotnet", "tool", "install", "LyraEuropa.Installer.Tool", "--version", PublishedToolVersion, "--tool-path", folder,
+            "--configfile", Path.Combine(RepositoryScan.Root, "NuGet.Config"));
+
+        string tool = Path.Combine(folder, "lyra-installer.exe");
+        string msi = _temp.Combine("published-tool.msi");
+        string setup = _temp.Combine("published-tool-Setup.exe");
+        Build(tool, "msi", "--definition", definition, "--source", source, "--version", version, "--output", msi);
+        Build(tool, "setup", "--definition", definition, "--msi", msi, "--icon", IconSource, "--output", setup);
+        return setup;
+
+        static void Build(string program, params string[] arguments)
+        {
+            (int exitCode, string output) = ProcessRunner.Run(program, arguments);
+            if (exitCode != 0)
+            {
+                throw new InvalidOperationException($"{program} {arguments[0]} failed ({exitCode}): {output}");
+            }
+        }
+    }
+
+    private static string IconSource => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
+
+    /// <summary>The published folder of <paramref name="version"/>: the application and its data files.</summary>
+    private string Publish(string folder, string version, params string[] addedFiles)
+    {
         // The application is a renamed copy of cmd.exe: it can run, hold its own image and be closed.
-        string source = _temp.Combine($"publish-{version}");
+        string source = _temp.Combine(folder);
         Directory.CreateDirectory(source);
         File.Copy(FixtureAppSource, Path.Combine(source, MainExecutable));
         foreach (string file in addedFiles.Prepend(DataFile))
         {
             File.WriteAllText(Path.Combine(source, file), $"version {version}");
         }
-        var definition = new ProductDefinition
-        {
-            Name = Name,
-            Manufacturer = "LyraEuropa",
-            UpgradeCode = UpgradeCode,
-            MainExecutable = MainExecutable,
-            InstallDirectory = ["LyraEuropa.Tests", "Fixture"],
-            DowngradeErrorMessage = "A newer version of the fixture is already installed.",
-            Shortcuts =
-            [
-                new ShortcutDefinition
-                {
-                    Id = "StartMenuShortcut",
-                    Location = ShortcutLocation.ProgramMenu,
-                    Folder = Name,
-                    Name = Name,
-                    RegistryKey = @"Software\LyraEuropa\InstallerFixture",
-                    RegistryName = "StartMenuShortcut",
-                },
-            ],
-            RegistryComponents =
-            [
-                new RegistryComponentDefinition
-                {
-                    Id = "InstallerSettings",
-                    Root = RegistryRoot.Installation,
-                    Key = SettingsKey,
-                    Values = [new RegistryValueDefinition { Name = "InstallFolder", Type = RegistryValueType.String, Value = "[INSTALLFOLDER]" }],
-                },
-            ],
-            Setup = new SetupDefinition { SettingsKey = SettingsKey, LegacyBundleUpgradeCodes = [LegacyBundleCode] },
-        };
-        MsiBuildResult msi = MsiPackageBuilder.Build(definition, new MsiBuildRequest(source, version, _temp.Combine($"fixture-{version}.msi")));
-        string setup = _temp.Combine($"fixture-{version}-Setup.exe");
-        string icon = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
-        SetupPackageBuilder.Build(definition, new SetupBuildRequest(HostExecutable, msi.OutputPath, null, icon, setup));
-        return (msi.OutputPath, setup);
+
+        return source;
     }
+
+    /// <summary>The fixture with these options, all checked by default; the first one creates the Start menu shortcut.</summary>
+    private static ProductDefinition Definition(params string[] options) => new()
+    {
+        Name = Name,
+        Manufacturer = "LyraEuropa",
+        UpgradeCode = UpgradeCode,
+        MainExecutable = MainExecutable,
+        InstallDirectory = ["LyraEuropa.Tests", "Fixture"],
+        DowngradeErrorMessage = "A newer version of the fixture is already installed.",
+        Shortcuts =
+        [
+            new ShortcutDefinition
+            {
+                Id = "StartMenuShortcut",
+                Location = ShortcutLocation.ProgramMenu,
+                Folder = Name,
+                Name = Name,
+                RegistryKey = @"Software\LyraEuropa\InstallerFixture",
+                RegistryName = "StartMenuShortcut",
+                Condition = ShortcutOption,
+            },
+        ],
+        RegistryComponents =
+        [
+            new RegistryComponentDefinition
+            {
+                Id = "InstallerSettings",
+                Root = RegistryRoot.Installation,
+                Key = SettingsKey,
+                Values =
+                [
+                    new RegistryValueDefinition { Name = "InstallFolder", Type = RegistryValueType.String, Value = "[INSTALLFOLDER]" },
+                    .. options.Select(option => new RegistryValueDefinition { Name = option, Type = RegistryValueType.String, Value = $"[{option}]" }),
+                ],
+            },
+        ],
+        Properties = options.ToDictionary(option => option, _ => "1"),
+        Setup = new SetupDefinition
+        {
+            SettingsKey = SettingsKey,
+            LegacyBundleUpgradeCodes = [LegacyBundleCode],
+            Options = [.. options.Select(option => new SetupOptionDefinition { Property = option, SettingName = option, LabelFr = option, LabelEn = option })],
+        },
+    };
 
     // A previous run that stopped half-way must not leave the fixture installed for the next scenario.
     private void RemoveLeftovers()
