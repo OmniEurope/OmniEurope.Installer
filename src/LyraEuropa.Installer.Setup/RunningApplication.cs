@@ -1,11 +1,7 @@
 using System;
 using System.Collections.Generic;
-using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
-using System.Runtime.InteropServices;
-using System.Text;
-using System.Threading;
 
 namespace LyraEuropa.Installer.Setup;
 
@@ -17,11 +13,6 @@ namespace LyraEuropa.Installer.Setup;
 /// </summary>
 internal static class RunningApplication
 {
-    private const uint QueryLimitedInformation = 0x1000;
-    private const uint Synchronize = 0x100000;
-    private const int NoSuchProcess = 87;
-    private const uint Signaled = 0;
-
     // How often a path that cannot be read is tried again.
     private static readonly TimeSpan PathRetry = TimeSpan.FromMilliseconds(100);
 
@@ -36,15 +27,17 @@ internal static class RunningApplication
     /// <param name="log">Receives what is done.</param>
     public static bool Close(string installFolder, string mainExecutable, TimeSpan gracePeriod, Func<RunningAnswer>? ask, Action<string> log)
     {
+        string name = Path.GetFileNameWithoutExtension(mainExecutable);
         while (true)
         {
-            List<Process> open = Instances(installFolder, mainExecutable, gracePeriod, log);
+            List<ApplicationProcess> open = Instances(installFolder, name, gracePeriod, log);
             try
             {
-                open.ForEach(process => AskToClose(process, log));
+                open.ForEach(process => AskToClose(process, name, log));
                 DateTime deadline = DateTime.UtcNow + gracePeriod;
-                open.RemoveAll(process => HasExited(process, deadline));
-                if (open.Count == 0)
+                // Those that ended stay held too, until the finally block: none is dropped without being disposed.
+                List<ApplicationProcess> stayed = open.FindAll(process => !process.HasExited(deadline));
+                if (stayed.Count == 0)
                 {
                     return true;
                 }
@@ -58,7 +51,7 @@ internal static class RunningApplication
 
                 if (answer == RunningAnswer.ForceClose)
                 {
-                    open.ForEach(process => End(process, gracePeriod, log));
+                    stayed.ForEach(process => End(process, gracePeriod, log));
                     return true;
                 }
             }
@@ -70,15 +63,15 @@ internal static class RunningApplication
     }
 
     // The instances started from the install folder; the others are left running, and the log says why.
-    private static List<Process> Instances(string installFolder, string mainExecutable, TimeSpan gracePeriod, Action<string> log)
+    private static List<ApplicationProcess> Instances(string installFolder, string name, TimeSpan gracePeriod, Action<string> log)
     {
-        var instances = new List<Process>();
-        string name = Path.GetFileNameWithoutExtension(mainExecutable);
+        var instances = new List<ApplicationProcess>();
         string folder = Path.GetFullPath(installFolder).TrimEnd('\\') + "\\";
         DateTime deadline = DateTime.UtcNow + gracePeriod;
-        foreach (Process process in Process.GetProcessesByName(name))
+        foreach (Process listed in Process.GetProcessesByName(name))
         {
-            string? path = ImagePath(process.Id, out int error);
+            var process = new ApplicationProcess(listed, name);
+            string? path = process.ImagePath(out int error);
             if (path is null)
             {
                 log($"{name} (PID {process.Id}): image path unreadable ({error}), waiting for the process to end or for its path");
@@ -108,33 +101,25 @@ internal static class RunningApplication
     }
 
     // The path, read again until the process ends or the deadline passes; null when it stays unknown.
-    private static string? WaitForPath(Process process, DateTime deadline, out bool ended)
+    private static string? WaitForPath(ApplicationProcess process, DateTime deadline, out bool ended)
     {
         while (true)
         {
-            DateTime next = DateTime.UtcNow + PathRetry;
-            ended = HasExited(process, next);
-            string? path = ended ? null : ImagePath(process.Id, out _);
+            ended = process.HasExited(DateTime.UtcNow + PathRetry);
+            string? path = ended ? null : process.ImagePath(out _);
             if (ended || path is not null || DateTime.UtcNow >= deadline)
             {
                 return path;
             }
-
-            // A process that cannot be waited for is answered at once: keep the pace.
-            TimeSpan rest = next - DateTime.UtcNow;
-            if (rest > TimeSpan.Zero)
-            {
-                Thread.Sleep(rest);
-            }
         }
     }
 
-    private static void AskToClose(Process process, Action<string> log)
+    private static void AskToClose(ApplicationProcess process, string name, Action<string> log)
     {
-        log($"Closing {process.ProcessName} (PID {process.Id})");
+        log($"Closing {name} (PID {process.Id})");
         try
         {
-            process.CloseMainWindow();
+            process.AskToClose();
         }
         catch (InvalidOperationException exception)
         {
@@ -142,87 +127,26 @@ internal static class RunningApplication
         }
     }
 
-    // An application started with administrator rights does not let a setup without them wait for it: it is open as long as
-    // the process list, which needs no right on it, holds it. Process.WaitForExit does not tell the two cases apart.
-    private static bool HasExited(Process process, DateTime deadline)
+    private static void End(ApplicationProcess process, TimeSpan gracePeriod, Action<string> log)
     {
-        IntPtr handle = OpenProcess(Synchronize, false, process.Id);
-        if (handle == IntPtr.Zero)
+        // The question can stay on the screen for long: the application may have closed by itself meanwhile.
+        if (process.HasExited(DateTime.UtcNow))
         {
-            return Marshal.GetLastWin32Error() == NoSuchProcess || !IsListed(process);
+            log($"PID {process.Id} ended");
+            return;
         }
 
-        try
-        {
-            return WaitForSingleObject(handle, (uint)Math.Max(0, (deadline - DateTime.UtcNow).TotalMilliseconds)) == Signaled;
-        }
-        finally
-        {
-            CloseHandle(handle);
-        }
-    }
-
-    private static bool IsListed(Process process)
-    {
-        Process[] running = Process.GetProcessesByName(process.ProcessName);
-        bool listed = Array.Exists(running, other => other.Id == process.Id);
-        Array.ForEach(running, other => other.Dispose());
-        return listed;
-    }
-
-    private static void End(Process process, TimeSpan gracePeriod, Action<string> log)
-    {
         log($"PID {process.Id} did not close within {gracePeriod.TotalSeconds:0} s: ending it, its unsaved work is lost");
-        try
+        string? refusal = process.End();
+        if (refusal is not null)
         {
-            process.Kill();
-        }
-        catch (Exception exception) when (exception is Win32Exception or InvalidOperationException)
-        {
-            log($"Could not end PID {process.Id}: {exception.Message}");
+            log($"Could not end PID {process.Id}: {refusal}");
         }
 
         // Even when it could not be ended: an application that is already closing refuses it.
-        if (!HasExited(process, DateTime.UtcNow + gracePeriod))
+        if (!process.HasExited(DateTime.UtcNow + gracePeriod))
         {
             log($"PID {process.Id} is still running: the files it holds are replaced at the next restart");
         }
     }
-
-    // QueryFullProcessImageName needs only the limited query right, granted on processes of other
-    // sessions and integrity levels where Process.MainModule (which reads the process memory) fails.
-    private static string? ImagePath(int processId, out int error)
-    {
-        IntPtr handle = OpenProcess(QueryLimitedInformation, false, processId);
-        if (handle == IntPtr.Zero)
-        {
-            error = Marshal.GetLastWin32Error();
-            return null;
-        }
-
-        try
-        {
-            var buffer = new StringBuilder(32768);
-            int size = buffer.Capacity;
-            bool read = QueryFullProcessImageName(handle, 0, buffer, ref size);
-            error = read ? 0 : Marshal.GetLastWin32Error();
-            return read ? buffer.ToString(0, size) : null;
-        }
-        finally
-        {
-            CloseHandle(handle);
-        }
-    }
-
-    [DllImport("kernel32.dll", SetLastError = true)]
-    private static extern IntPtr OpenProcess(uint access, bool inheritHandle, int processId);
-
-    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode, EntryPoint = "QueryFullProcessImageNameW")]
-    private static extern bool QueryFullProcessImageName(IntPtr process, uint flags, StringBuilder name, ref int size);
-
-    [DllImport("kernel32.dll")]
-    private static extern uint WaitForSingleObject(IntPtr handle, uint milliseconds);
-
-    [DllImport("kernel32.dll")]
-    private static extern bool CloseHandle(IntPtr handle);
 }

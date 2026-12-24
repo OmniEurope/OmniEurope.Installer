@@ -76,6 +76,7 @@
     <Compile Include="..\..\src\LyraEuropa.Installer.Setup\WizardText.cs" Link="SetupHost\WizardText.cs" />
     <Compile Include="..\..\src\LyraEuropa.Installer.Setup\TargetFolder.cs" Link="SetupHost\TargetFolder.cs" />
     <Compile Include="..\..\src\LyraEuropa.Installer.Setup\RunningAnswer.cs" Link="SetupHost\RunningAnswer.cs" />
+    <Compile Include="..\..\src\LyraEuropa.Installer.Setup\ApplicationProcess.cs" Link="SetupHost\ApplicationProcess.cs" />
     <Compile Include="..\..\src\LyraEuropa.Installer.Setup\RunningApplication.cs" Link="SetupHost\RunningApplication.cs" />
   </ItemGroup>
 
