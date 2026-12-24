@@ -17,8 +17,7 @@ internal static partial class HiddenProcess
     public const string Nothing = "D:";
 
     /// <summary>
-    /// Its path can be read, but it can be neither waited for nor ended (PROCESS_QUERY_LIMITED_INFORMATION): what a setup
-    /// without administrator rights gets of an application started with them.
+    /// Its path can be read, but it can be neither waited for nor ended (PROCESS_QUERY_LIMITED_INFORMATION).
     /// </summary>
     public const string PathOnly = "D:(A;;0x00001000;;;WD)";
 

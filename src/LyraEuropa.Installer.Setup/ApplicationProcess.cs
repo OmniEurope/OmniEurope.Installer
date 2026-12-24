@@ -86,8 +86,8 @@ internal sealed class ApplicationProcess : IDisposable
     public void AskToClose() => _process.CloseMainWindow();
 
     /// <summary>
-    /// Waits for the process to end, until the deadline. An application started with administrator rights does not let a setup
-    /// without them wait for it: it is then looked at again and again.
+    /// Waits for the process to end, until the deadline. When Windows refuses the right to wait for it, the list of processes
+    /// is read again until then.
     /// </summary>
     public bool HasExited(DateTime deadline)
     {
