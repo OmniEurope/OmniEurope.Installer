@@ -18,6 +18,9 @@ public sealed class SetupScenarioTests : IClassFixture<FixtureProduct>, IDisposa
     private const int LogFailure = 1622;
     private const int AnotherVersionInstalled = 1638;
 
+    private const string Checked = "1";
+    private const string Unchecked = "";
+
     private readonly FixtureProduct _fixture;
 
     public SetupScenarioTests(FixtureProduct fixture)
@@ -295,26 +298,41 @@ public sealed class SetupScenarioTests : IClassFixture<FixtureProduct>, IDisposa
     }
 
     [IntegrationFact]
-    public void An_update_by_the_msi_alone_keeps_the_folder_and_the_options_for_all_users() => UpdateByTheMsiAlone("/permachine", "ALLUSERS=1");
+    public void An_update_by_the_msi_alone_keeps_the_folder_and_the_options_for_all_users() => UpdateByTheMsiAlone(_fixture.SetupV1, "/permachine", Checked, "ALLUSERS=1");
 
     [IntegrationFact]
-    public void An_update_by_the_msi_alone_keeps_the_folder_and_the_options_of_one_user() => UpdateByTheMsiAlone("/peruser", "ALLUSERS=2", "MSIINSTALLPERUSER=1");
+    public void An_update_by_the_msi_alone_keeps_the_folder_and_the_options_of_one_user() => UpdateByTheMsiAlone(_fixture.SetupV1, "/peruser", Checked, "ALLUSERS=2", "MSIINSTALLPERUSER=1");
 
-    private void UpdateByTheMsiAlone(string scope, params string[] context)
+    // The installed package does not list its options: Windows Installer cannot tell a new option from an unchecked one.
+    [IntegrationFact]
+    public void An_update_by_the_msi_alone_from_the_published_version_keeps_its_choices_and_leaves_a_new_option_unchecked() =>
+        UpdateByTheMsiAlone(_fixture.PublishedToolSetup, "/permachine", Unchecked, "ALLUSERS=1");
+
+    [IntegrationFact]
+    public void An_update_by_the_msi_alone_from_the_published_version_checks_the_new_option_given_on_the_command_line() =>
+        UpdateByTheMsiAlone(_fixture.PublishedToolSetup, "/permachine", Checked, "ALLUSERS=1", $"{FixtureProduct.AddedOption}=1");
+
+    /// <summary>
+    /// Installs <paramref name="setup"/> in a chosen folder with the shortcut unchecked, then version 2.0.0 with its MSI:
+    /// both choices are kept, and <see cref="FixtureProduct.AddedOption"/> is recorded as <paramref name="addedOption"/>.
+    /// </summary>
+    private void UpdateByTheMsiAlone(string setup, string scope, string addedOption, params string[] msiArguments)
     {
         string root = Path.Combine(Path.GetTempPath(), $"oe-fixture-chosen-{Guid.NewGuid():N}");
         string chosen = Path.Combine(root, "Chosen");
         try
         {
-            _fixture.Run(_fixture.SetupV1, scope, $"INSTALLFOLDER={chosen}", $"{FixtureProduct.ShortcutOption}=").ExitCode.ShouldBe(Success);
+            _fixture.Run(setup, scope, $"INSTALLFOLDER={chosen}", $"{FixtureProduct.ShortcutOption}=").ExitCode.ShouldBe(Success);
 
-            (int exitCode, string output) = ProcessRunner.Run("msiexec.exe", ["/i", _fixture.MsiV2, "/qn", "REBOOT=ReallySuppress", .. context]);
+            (int exitCode, string output) = ProcessRunner.Run("msiexec.exe", ["/i", _fixture.MsiV2, "/qn", "REBOOT=ReallySuppress", .. msiArguments]);
 
             exitCode.ShouldBe(Success, output);
             FixtureProduct.Entries().ShouldHaveSingleItem().Version.ShouldBe("2.0.0");
             File.ReadAllText(Path.Combine(chosen, FixtureProduct.DataFile)).ShouldBe("version 2.0.0");
             File.Exists(FixtureProduct.StartMenuShortcut).ShouldBeFalse("the option left unchecked");
             File.Exists(FixtureProduct.UserStartMenuShortcut).ShouldBeFalse("the option left unchecked");
+            // Unchecked is an empty value.
+            (FixtureProduct.RecordedSetting(FixtureProduct.AddedOption, perUser: scope == "/peruser") ?? Unchecked).ShouldBe(addedOption);
         }
         finally
         {

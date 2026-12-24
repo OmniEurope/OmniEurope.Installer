@@ -75,6 +75,15 @@ public sealed class RecordedSettingsTests : IDisposable
     }
 
     [WindowsFact]
+    public void A_new_option_is_unchecked_after_a_version_that_did_not_list_its_options_unless_it_is_given()
+    {
+        Record(("InstallFolder", Folder), ("DesktopShortcut", "1"));
+
+        Resolve(PerUserUpdate).ShouldBe((Folder, DefaultLanguage, "1", Unchecked));
+        Resolve([.. PerUserUpdate, ("INSTALL_STARTUP", "1")]).ShouldBe((Folder, DefaultLanguage, "1", "1"));
+    }
+
+    [WindowsFact]
     public void The_command_line_wins_even_when_it_gives_the_default_value()
     {
         Record(("InstallFolder", Folder), ("Language", "fr"), ("DesktopShortcut", Unchecked), ("Startup", "1"));

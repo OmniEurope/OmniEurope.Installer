@@ -84,13 +84,13 @@ A complete example is [tests/LyraEuropa.Installer.Tests/Samples/product.json](te
 | `mainExecutable` | Executable relative to the published folder: shortcut target and icon source |
 | `installDirectory` | Folder chain under 64-bit Program Files; the last one is `INSTALLFOLDER` |
 | `downgradeErrorMessage` | Shown when a newer version is already installed |
-| `properties` | Public properties and their defaults; the command line can override them |
+| `properties` | Public properties and their defaults; the command line can override them. The names the package sets itself, and those starting with `OE_RECORDED_`, are refused at build |
 | `exclude` | File name patterns (`*`, `?`) left out of the published folder |
 | `shortcuts[]` | `id`, `location` (`ProgramMenu` or `Desktop`), `folder` (Start menu sub-folder), `name`, `description`, `condition`, and the `registryKey`/`registryName` that records the shortcut (in the installation's hive) |
 | `registryComponents[]` | `id`, `condition`, `root` (`Installation`: HKCU for a per-user installation and HKLM for a per-machine one, required for the component that records `setup.settingsKey`; or a fixed `CurrentUser` or `LocalMachine`), `key`, `values[]` of `name` (omitted for the default value), `type` (`String` or `Integer`) and `value` (may reference properties such as `[INSTALLFOLDER]`) |
 | `setup.settingsKey` | Key read to prefill the wizard from the installed context's hive (HKCU per user, HKLM per machine): `InstallFolder`, `Language` and each option's `settingName`, as written by a registry component. When an older per-machine installation recorded nothing under HKLM, its options and language are read from HKCU, never its folder: that one comes from Windows Installer (see [Upgrading a very old installation](#upgrading-a-very-old-installation)) |
 | `setup.languageProperty` | Public property receiving `fr` or `en`; omitted when the product has no language choice |
-| `setup.options[]` | Check boxes: `property` (`"1"` when checked, empty otherwise), `settingName`, `labelFr`, `labelEn` |
+| `setup.options[]` | Check boxes: `property` (`"1"` when checked, empty otherwise), `settingName`, `labelFr`, `labelEn`. Give only these two values: for the MSI, any value that is not empty checks the option, `0` included, while the setup reads only `1` as checked |
 | `setup.legacyBundleUpgradeCodes` | BundleUpgradeCodes of former setup bundles whose Installed apps entry is removed after a successful operation |
 | `setup.licenseNoticeFr` | French note shown above the license text |
 
@@ -163,6 +163,10 @@ close, as a click on its close button does, and waits 5 seconds. When it is stil
 - **with `/quiet`**, there is nobody to ask: the application is ended, **its unsaved work is lost**, and the log says so
   (`did not close within 5 s: ending it`). Close the application, or warn its users, before a quiet run.
 
+The other Windows sessions count too: with administrator rights, the setup also ends an instance that another user opened from
+that folder. It cannot ask the windows of another session to close, so that user is not warned and loses their unsaved
+work.
+
 An instance it cannot identify, or one started from another folder, is left running and reported in the log
 (`left running`).
 
@@ -181,11 +185,23 @@ until the end; without either, a failed update can leave the machine without the
 ### Updating with the MSI alone
 
 An update run with the MSI itself (`msiexec`, Group Policy) keeps the folder, the language and the options of the installed
-version, as the setup does: the MSI reads what the registry component of `setup.settingsKey` recorded (`InstallFolder`,
+version. The MSI reads what the registry component of `setup.settingsKey` recorded (`InstallFolder`,
 `Language` and the `settingName` of each option, each holding the property alone, such as `[INSTALLFOLDER]`), under HKLM for an
-installation for all users and under HKCU for a per-user one. A property given on the command line wins. An option that the
-installed version did not have takes its default value; to tell it from an unchecked one, the MSI adds the value
-`RecordedOptions` to that component. A first installation, or a product that records nothing, uses the default values.
+installation for all users and under HKCU for a per-user one. A property given on the command line wins. A first
+installation, or a product that records nothing, uses the default values.
+
+An option that the installed version did not have takes its default value only when the installed package was built with a
+version later than 1.0.2: such a package lists its options in the registry value `RecordedOptions`, which the MSI adds to that
+component. A package built with 1.0.0 to 1.0.2 has no such list, and the MSI cannot tell a new option from an unchecked
+one: it leaves the new option unchecked and records it so, whatever its default value. The setup gives it its
+default value. To check it, update with the setup, or pass the property to the MSI:
+
+```powershell
+msiexec /i App-1.2.3.msi /qn INSTALL_NEW_OPTION=1
+```
+
+This relies on `InstallFolder` being recorded: when a package built with 1.0.0 to 1.0.2 did not record it, its unchecked
+options take their default value again.
 
 ### Upgrading a very old installation
 
@@ -250,8 +266,8 @@ A second job runs `tests/LyraEuropa.Installer.IntegrationTests`: the setup execu
 throwaway fixture product (install, then uninstall leaving no file, folder, shortcut, entry or setting; update to a
 single entry; refused downgrade; running application closed; former setup entry removed; file held by another
 program giving `3010` without restart; repair; failed update that keeps the installed version; unwritable log refused before
-installing; folder recorded by the user ignored for an installation for all users; elevated private copy; update by the MSI alone that keeps the folder and the options; file of the user in the install
-folder neither replaced nor deleted). These tests install on the machine, so they never run on a developer machine or a
+installing; folder recorded by the user ignored for an installation for all users; elevated private copy; update by the MSI alone that keeps the folder and the options, also from a package built with
+the published version 1.0.2, taken from nuget.org; file of the user in the install folder neither replaced nor deleted). These tests install on the machine, so they never run on a developer machine or a
 plain build agent: see "Tests that install" below. Without the isolation, or on another platform, they are
 reported as skipped with their reason (never as passed).
 
