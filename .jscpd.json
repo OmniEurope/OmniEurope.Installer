@@ -1,0 +1,20 @@
+{
+  "minLines": 15,
+  "minTokens": 70,
+  "mode": "strict",
+  "format": ["csharp"],
+  "ignore": [
+    "**/bin/**",
+    "**/obj/**",
+    ".worktrees/**",
+    "**/.pipeline/**",
+    "**/.pipeline-quality/**",
+    "**/.pipeline-artifacts/**",
+    "**/.analysis-*/**",
+    "TestResults/**",
+    "artifacts/**",
+    "tests/**"
+  ],
+  "reporters": ["json"],
+  "output": ".analysis-duplication"
+}
