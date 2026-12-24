@@ -30,8 +30,60 @@ internal static partial class HiddenProcess
     private const uint WriteAccessRules = 0x00040000;
     private const int HighestHandle = 0x40000;
     private const uint AccessRulesInformation = 4;
+    private const int AccessDenied = 5;
 
+    // The rights the setup asks for.
+    private static readonly (uint Right, string Purpose)[] AskedRights =
+    [
+        (0x00001000, "to read its path"),
+        (0x00100000, "to wait for its end"),
+        (0x00000001, "to end it"),
+    ];
+
+    /// <summary>
+    /// Sets the access rules of a process, and makes sure that Windows applies them to the test process, which gives up for
+    /// that the privilege of opening any process.
+    /// </summary>
     public static void Restrict(int processId, string accessRules)
+    {
+        ProcessPrivilege.GiveUp(ProcessPrivilege.Debug);
+        SetAccessRules(processId, accessRules);
+        Verify(processId, accessRules);
+    }
+
+    /// <summary>Fails when Windows does not grant and refuse the test process exactly what the access rules say.</summary>
+    public static void Verify(int processId, string accessRules)
+    {
+        int allowed = new RawSecurityDescriptor(accessRules).DiscretionaryAcl!.Cast<CommonAce>().Aggregate(0, (rights, rule) => rights | rule.AccessMask);
+        foreach ((uint right, string purpose) in AskedRights)
+        {
+            int expected = ((uint)allowed & right) == right ? 0 : AccessDenied;
+            int actual = TryOpen(processId, right);
+            if (actual != expected)
+            {
+                throw new InvalidOperationException(
+                    $"The access rules {accessRules} are not in effect on process {processId}: the right {purpose} is {Describe(actual)}, expected {Describe(expected)}. "
+                    + $"A test that needs this refusal proves nothing here ({ProcessPrivilege.Debug} held: {ProcessPrivilege.IsHeld(ProcessPrivilege.Debug)}).");
+            }
+        }
+    }
+
+    private static string Describe(int error) => error == 0 ? "granted" : $"refused (error {error})";
+
+    // The Windows error, 0 when the right is granted.
+    private static int TryOpen(int processId, uint right)
+    {
+        nint handle = OpenProcess(right, false, processId);
+        if (handle == 0)
+        {
+            return Marshal.GetLastPInvokeError();
+        }
+
+        CloseHandle(handle);
+        return 0;
+    }
+
+    private static void SetAccessRules(int processId, string accessRules)
     {
         var descriptor = new RawSecurityDescriptor(accessRules);
         byte[] bytes = new byte[descriptor.BinaryLength];
